@@ -56,7 +56,7 @@ export function Header({ data, muted, setMuted, view, setView }) {
           </button>
         )}
         <div className="min-w-0 flex-1">
-          <div className="text-[22px] leading-none font-extrabold tracking-tight text-ink">बोलता खाता</div>
+          <div className="text-[22px] leading-none font-extrabold tracking-tight text-ink">बोलके खाता</div>
           <div className="mt-1 truncate text-sm text-stone-500">{data.settings.shop_name}</div>
         </div>
         <button onClick={() => setView({ name: "calendar" })} className={`flex h-11 w-11 items-center justify-center rounded-2xl shadow-sm ${view.name === "calendar" ? "bg-ink text-white" : "bg-white text-stone-700"}`} aria-label="कैलेंडर">

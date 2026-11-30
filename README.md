@@ -1,4 +1,4 @@
-# बोलता खाता — Bolta Khata
+# बोलके खाता — Bolke Khata
 
 A voice-first udhaar (credit) ledger for kirana shop owners. The owner speaks in Hindi or Hinglish ("Sharma ji ke bete ko do kilo cheeni, pachanve rupaye udhaar"), the app reads it back, and it saves on a spoken "haan". Typing is only a fallback.
 

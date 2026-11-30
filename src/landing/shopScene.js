@@ -1,5 +1,5 @@
 // A little kirana shop diorama: customers walk in, ask for things, and the shopkeeper
-// records udhaar by speaking into Bolta Khata on his phone. Plain three.js, no assets.
+// records udhaar by speaking into Bolke Khata on his phone. Plain three.js, no assets.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { VISITS } from "./story.js";

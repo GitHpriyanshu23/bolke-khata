@@ -1,8 +1,8 @@
-// Bolke Khata mark: a khata page shaped like a speech bubble, with a red margin line,
+// Bolta Khata mark: a khata page shaped like a speech bubble, with a red margin line,
 // whose ruled lines have turned into voice bars. "Speak, and it's written."
 export function LogoMark({ size = 40, className = "" }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" className={className} role="img" aria-label="बोलके खाता">
+    <svg width={size} height={size} viewBox="0 0 64 64" className={className} role="img" aria-label="बोलता खाता">
       <defs>
         <linearGradient id="bk-bg" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#1f7a4d" />
@@ -23,12 +23,12 @@ export function LogoMark({ size = 40, className = "" }) {
   );
 }
 
-export function Logo({ size = 40, sub = "Bolke Khata", light = false }) {
+export function Logo({ size = 40, sub = "Bolta Khata", light = false }) {
   return (
     <div className="flex items-center gap-2.5">
       <LogoMark size={size} className="shrink-0 drop-shadow-[0_6px_10px_rgba(11,61,46,0.25)]" />
       <div className="leading-none">
-        <div className={`text-xl font-extrabold tracking-tight ${light ? "text-white" : "text-ink"}`}>बोलके खाता</div>
+        <div className={`text-xl font-extrabold tracking-tight ${light ? "text-white" : "text-ink"}`}>बोलता खाता</div>
         {sub && <div className={`mt-1 text-[11px] font-semibold uppercase tracking-[0.2em] ${light ? "text-white/60" : "text-stone-500"}`}>{sub}</div>}
       </div>
     </div>

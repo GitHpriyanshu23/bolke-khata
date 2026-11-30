@@ -11,7 +11,7 @@ async function wispr(audio) {
       audio,
       language: ["hi"],
       context: {
-        app: { name: "Bolke Khata", type: "other" },
+        app: { name: "Bolta Khata", type: "other" },
         dictionary_context: ["udhaar", "jama", "baaki", "kirana", "Parle-G", "rupaye"],
       },
     }),

@@ -125,7 +125,7 @@ export default function Landing({ onStart }) {
                 </span>
               </h1>
               <p className="mt-7 max-w-xl text-lg leading-relaxed text-stone-600">
-                The shopkeeper says <b className="text-stone-900">“रमेश को 240 रुपये उधार”</b>. Bolke Khata reads it back, saves it on a yes, and later reminds Ramesh on WhatsApp with a UPI link. No typing, no lost bahi.
+                The shopkeeper says <b className="text-stone-900">“रमेश को 240 रुपये उधार”</b>. Bolta Khata reads it back, saves it on a yes, and later reminds Ramesh on WhatsApp with a UPI link. No typing, no lost bahi.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">

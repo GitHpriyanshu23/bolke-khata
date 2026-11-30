@@ -20,7 +20,7 @@ function Root() {
     window.scrollTo(0, 0)
   }
   return (
-    <Suspense fallback={<div className="grid min-h-dvh place-items-center bg-paper text-2xl font-extrabold text-ink">बोलके खाता…</div>}>
+    <Suspense fallback={<div className="grid min-h-dvh place-items-center bg-paper text-2xl font-extrabold text-ink">बोलता खाता…</div>}>
       {app ? <App /> : <Landing onStart={start} />}
     </Suspense>
   )

@@ -206,7 +206,7 @@ export function CustomerView({ data, id, markSent, commit }) {
         </form>
       )}
 
-      <h2 className="mt-5 mb-2 px-1 text-sm font-bold tracking-wide text-stone-500">खाते की एंट्री</h2>
+      <h2 className="mt-5 mb-2 px-1 text-sm font-bold text-stone-500">खाते की एंट्री</h2>
       <ul className="khata-lines-light overflow-hidden rounded-3xl bg-white shadow-sm">
         {list.map((e) => (
           <li key={e.id} className="flex gap-3 border-b border-sky-100 py-3 pr-4 pl-3 last:border-0">

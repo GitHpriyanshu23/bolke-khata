@@ -29,7 +29,10 @@ export function Logo({ size = 40, sub = "Bolke Khata", light = false }) {
       <LogoMark size={size} className="shrink-0 drop-shadow-[0_6px_10px_rgba(11,61,46,0.25)]" />
       <div className="leading-none">
         <div className={`text-xl font-extrabold tracking-tight ${light ? "text-white" : "text-ink"}`}>बोलके खाता</div>
-        {sub && <div className={`mt-1 text-[11px] font-semibold uppercase tracking-[0.2em] ${light ? "text-white/60" : "text-stone-500"}`}>{sub}</div>}
+        {sub && (
+          // letter-spacing only for English: it pulls Hindi letters apart
+          <div className={`mt-1 font-semibold ${/[\u0900-\u097F]/.test(sub) ? "text-xs" : "text-[11px] uppercase tracking-[0.2em]"} ${light ? "text-white/60" : "text-stone-500"}`}>{sub}</div>
+        )}
       </div>
     </div>
   );

@@ -3,14 +3,14 @@ const KEY = "bolke-khata-v1";
 const DAY = 86400000;
 
 const SEED_CUSTOMERS = [
-  { id: "c1", display_name: "Sharma ji ke bete", name_hi: "शर्मा जी के बेटे", aliases: ["sharma ji ka beta", "शर्मा जी का बेटा", "rohit sharma", "रोहित"], phone: "9826000001" },
-  { id: "c2", display_name: "Ramesh", name_hi: "रमेश", aliases: ["ramesh bhaiya", "रमेश भैया", "रमेश भाई"], phone: "9826000002" },
-  { id: "c3", display_name: "Doodh wale bhaiya", name_hi: "दूध वाले भैया", aliases: ["doodh wala", "दूधवाले भैया", "दूध वाला", "गोपाल"], phone: "9826000003" },
-  { id: "c4", display_name: "Pinky ki mummy", name_hi: "पिंकी की मम्मी", aliases: ["pinky ki maa", "पिंकी की मां", "पिंकी की मम्मी जी"], phone: "9826000004" },
-  { id: "c5", display_name: "Verma aunty", name_hi: "वर्मा आंटी", aliases: ["verma ji", "वर्मा जी", "वर्मा आंटी जी"], phone: "9826000005" },
-  { id: "c6", display_name: "Sharma ji (gali wale)", name_hi: "गली वाले शर्मा जी", aliases: ["sharma ji", "शर्मा जी", "gali wale sharma ji"], phone: "9826000006" },
-  { id: "c7", display_name: "Chotu mechanic", name_hi: "छोटू मैकेनिक", aliases: ["chotu", "छोटू", "मैकेनिक"], phone: "9826000007" },
-  { id: "c8", display_name: "Master ji", name_hi: "मास्टर जी", aliases: ["masterji", "मास्टरजी", "टीचर जी"], phone: "9826000008" },
+  { id: "c1", display_name: "शर्मा जी के बेटे", name_hi: "शर्मा जी के बेटे", aliases: ["Sharma ji ke bete", "sharma ji ka beta", "शर्मा जी का बेटा", "rohit sharma", "रोहित"], phone: "9826000001" },
+  { id: "c2", display_name: "रमेश", name_hi: "रमेश", aliases: ["Ramesh", "ramesh bhaiya", "रमेश भैया", "रमेश भाई"], phone: "9826000002" },
+  { id: "c3", display_name: "दूध वाले भैया", name_hi: "दूध वाले भैया", aliases: ["Doodh wale bhaiya", "doodh wala", "दूधवाले भैया", "दूध वाला", "गोपाल"], phone: "9826000003" },
+  { id: "c4", display_name: "पिंकी की मम्मी", name_hi: "पिंकी की मम्मी", aliases: ["Pinky ki mummy", "pinky ki maa", "पिंकी की मां", "पिंकी की मम्मी जी"], phone: "9826000004" },
+  { id: "c5", display_name: "वर्मा आंटी", name_hi: "वर्मा आंटी", aliases: ["Verma aunty", "verma ji", "वर्मा जी", "वर्मा आंटी जी"], phone: "9826000005" },
+  { id: "c6", display_name: "गली वाले शर्मा जी", name_hi: "गली वाले शर्मा जी", aliases: ["Sharma ji (gali wale)", "sharma ji", "शर्मा जी", "gali wale sharma ji"], phone: "9826000006" },
+  { id: "c7", display_name: "छोटू मैकेनिक", name_hi: "छोटू मैकेनिक", aliases: ["Chotu mechanic", "chotu", "छोटू", "मैकेनिक"], phone: "9826000007" },
+  { id: "c8", display_name: "मास्टर जी", name_hi: "मास्टर जी", aliases: ["Master ji", "masterji", "मास्टरजी", "टीचर जी"], phone: "9826000008" },
 ];
 
 const ITEMS = [
@@ -54,14 +54,29 @@ function seed() {
   return {
     customers: SEED_CUSTOMERS,
     entries: entries.sort((a, b) => a.created_at - b.created_at),
-    settings: { shop_name: "Gupta Kirana Store", upi_id: "guptakirana@upi" },
+    settings: { shop_name: "गुप्ता किराना स्टोर", upi_id: "guptakirana@upi" },
   };
+}
+
+// Older saves showed demo names in English letters ("Ramesh"); show them in Hindi now.
+// Only touches demo customers the owner hasn't renamed.
+function upgrade(data) {
+  for (const c of data.customers || []) {
+    const seedC = SEED_CUSTOMERS.find((x) => x.id === c.id);
+    const oldLatin = seedC?.aliases[0];
+    if (seedC && c.display_name === oldLatin) {
+      c.display_name = seedC.display_name;
+      c.aliases = [...new Set([oldLatin, ...(c.aliases || [])])];
+    }
+  }
+  if (data.settings?.shop_name === "Gupta Kirana Store") data.settings.shop_name = "गुप्ता किराना स्टोर";
+  return data;
 }
 
 export function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) return upgrade(JSON.parse(raw));
   } catch {
     /* fall through to seed */
   }

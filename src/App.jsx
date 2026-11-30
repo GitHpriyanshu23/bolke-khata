@@ -671,7 +671,7 @@ function ListeningSheet({ phase, heard, level, onStop }) {
   return (
     <div className="fixed inset-0 z-20 flex items-end bg-black/30 backdrop-blur-[2px]" onClick={onStop}>
       <div className="sheet-up mx-auto w-full max-w-md rounded-t-[32px] bg-ink px-6 pt-6 pb-40 text-white" onClick={(e) => e.stopPropagation()}>
-        <div className="text-center text-sm font-semibold tracking-wide text-emerald-200/80">{phase === "thinking" ? "समझ रहा हूं…" : "सुन रहा हूं… बोलिए"}</div>
+        <div className="text-center text-sm font-semibold text-emerald-200/80">{phase === "thinking" ? "समझ रहा हूं…" : "सुन रहा हूं… बोलिए"}</div>
         <div className="mt-5 flex h-16 items-center justify-center gap-[3px]">
           {phase === "thinking" ? (
             <span className="spin h-9 w-9 rounded-full border-4 border-white/20 border-t-amber-300" />
@@ -697,7 +697,7 @@ function EntryCard({ card }) {
       <div className="flex items-center gap-3">
         <Avatar c={card.customer} size="h-12 w-12 text-xl" />
         <div className="min-w-0 flex-1">
-          <div className={`text-xs font-extrabold tracking-wider ${card.saved ? "text-emerald-100" : credit ? "text-amber-700" : "text-emerald-700"}`}>
+          <div className={`text-xs font-extrabold ${card.saved ? "text-emerald-100" : credit ? "text-amber-700" : "text-emerald-700"}`}>
             {card.saved ? "✓ खाते में लिख लिया" : credit ? "उधार लिखना है" : "पैसा जमा करना है"}
           </div>
           <div className="truncate text-xl font-extrabold">{card.customer.display_name}</div>

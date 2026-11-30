@@ -45,15 +45,25 @@ export default function Landing({ onStart }) {
   const [fresh, setFresh] = useState(null);
   const [total, setTotal] = useState(18640);
   const [sound] = useState(createSound);
-  const [soundOn, setSoundOn] = useState(false);
+  // Sound is on by default (unless the visitor turned it off before). Browsers keep it
+  // silent until the first tap or key press on the page, so we unlock it then.
+  const [soundOn, setSoundOn] = useState(() => localStorage.getItem("bk-landing-sound") !== "off");
   const toggleSound = () => {
     if (sound.on) sound.disable();
     else sound.enable();
     setSoundOn(sound.on);
+    localStorage.setItem("bk-landing-sound", sound.on ? "on" : "off");
   };
   useEffect(() => {
     sound.preload();
-    return () => sound.disable();
+    if (localStorage.getItem("bk-landing-sound") !== "off") sound.enable();
+    const events = ["pointerdown", "keydown", "touchstart"];
+    const unlock = () => sound.unlock();
+    events.forEach((e) => window.addEventListener(e, unlock, { capture: true }));
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, unlock, { capture: true }));
+      sound.disable();
+    };
   }, [sound]);
 
   useEffect(() => {

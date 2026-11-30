@@ -131,7 +131,8 @@ export function createSound() {
     preload,
     line,
     fx,
-    // Call from a click: browsers only allow audio after a user gesture.
+    // Safe to call before any click: the audio stays silent until the browser allows it
+    // (the first tap or key press anywhere on the page, see unlock()).
     enable() {
       preload();
       ctx ??= new (window.AudioContext || window.webkitAudioContext)();
@@ -140,10 +141,14 @@ export function createSound() {
         master.gain.value = 0.9;
         master.connect(ctx.destination);
       }
-      ctx.resume();
+      ctx.resume().catch(() => {});
       on = true;
-      startAmbience();
-      fx("ting");
+      if (!ambience) startAmbience();
+      if (ctx.state === "running") fx("ting");
+    },
+    // Call from any user gesture: browsers only start audio after one.
+    unlock() {
+      if (on && ctx && ctx.state !== "running") ctx.resume().catch(() => {});
     },
     disable() {
       on = false;

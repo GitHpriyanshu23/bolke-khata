@@ -16,7 +16,7 @@ const COPY = {
     openApp: "ऐप खोलें →",
     badge: "किराना दुकानों के लिए बोलकर चलने वाला उधार खाता",
     h1a: "बोलो,",
-    h1b: "खाता लिख गया।",
+    h1b: ["", "खाता लिख गया।"],
     lead: (b) => (
       <>
         दुकानदार बस बोलता है {b}। बोलके खाता उसे पढ़कर सुनाता है, “हाँ” कहने पर लिख लेता है, और बाद में रमेश को WhatsApp पर UPI लिंक के साथ याद दिला देता है। न लिखने का झंझट, न बही खोने का डर।
@@ -56,7 +56,7 @@ const COPY = {
     openApp: "Open app →",
     badge: "Voice-first udhaar ledger for kirana stores",
     h1a: "Say it.",
-    h1b: "It's in the khata.",
+    h1b: ["It's in the ", "khata."],
     lead: (b) => (
       <>
         The shopkeeper says {b}. Bolke Khata reads it back, saves it on a yes, and later reminds Ramesh on WhatsApp with a UPI link. No typing, no lost bahi.
@@ -205,7 +205,7 @@ export default function Landing({ onStart }) {
               </div>
             </nav>
 
-            <div className="my-auto pt-10 lg:pt-0">
+            <div className="my-auto pt-10 lg:pt-8">
               <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-saffron/10 px-3 py-1.5 text-sm font-bold text-saffron">
                 <span className="relative flex h-2 w-2">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-saffron opacity-60" />
@@ -213,11 +213,16 @@ export default function Landing({ onStart }) {
                 </span>
                 {t.badge}
               </div>
-              <h1 className="text-[clamp(2.8rem,6vw,5.4rem)] font-extrabold leading-[0.98] tracking-tight text-ink">
+              {/* English is longer than Hindi, so it gets a smaller size to stay on two lines.
+                  Only the last words are underlined, so the line hugs the text. */}
+              <h1
+                className={`font-extrabold leading-[1.02] tracking-tight text-ink ${lang === "en" ? "text-[clamp(2.4rem,4.4vw,4.2rem)]" : "text-[clamp(2.8rem,6vw,5.4rem)] leading-[0.98]"}`}
+              >
                 {t.h1a}
                 <br />
-                <span className="relative inline-block">
-                  {t.h1b}
+                {t.h1b[0]}
+                <span className="relative inline-block whitespace-nowrap">
+                  {t.h1b[1]}
                   <svg className="absolute -bottom-2 left-0 w-full text-saffron" viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden>
                     <path d="M2 10 C 80 2, 200 2, 298 8" stroke="currentColor" strokeWidth="5" fill="none" strokeLinecap="round" className="draw-line" />
                   </svg>
@@ -358,7 +363,7 @@ export default function Landing({ onStart }) {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 sm:px-10">
           <Logo size={34} sub={t.footerSub} />
           <span className="text-sm text-stone-500">
-            {t.h1a} {t.h1b}
+            {t.h1a} {t.h1b.join("")}
           </span>
         </div>
       </footer>

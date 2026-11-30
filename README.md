@@ -2,7 +2,17 @@
 
 A voice-first udhaar (credit) ledger for kirana shop owners. The owner speaks in Hindi or Hinglish ("Sharma ji ke bete ko do kilo cheeni, pachanve rupaye udhaar"), the app reads it back, and it saves on a spoken "haan". Typing is only a fallback.
 
-## Run locally
+## Run with Docker (one command)
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:3000. **No API keys or `.env` file are needed**: without keys the app uses Chrome's speech recognition and its on-device Hindi/Hinglish parser, and Settings ⚙️ shows that no server key is set. To turn on Sarvam / Wispr Flow, copy `.env.example` to `.env`, fill in a key, and run the command again.
+
+The container builds the site and serves it with a small Node server (`server.js`), which also runs the same `api/` functions that Vercel runs.
+
+## Run locally (development)
 
 ```bash
 npm install

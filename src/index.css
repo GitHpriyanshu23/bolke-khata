@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Mukta", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --color-ink: #0b3d2e;
+  --color-ink-2: #14532d;
+  --color-paper: #f5f1ea;
+  --color-saffron: #ea580c;
+}
+
+:root {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: #1c1917;
+  font-family: var(--font-sans);
+}
+
+/* ruled khata page with a red margin line, on deep green */
+.khata-lines {
+  background-color: var(--color-ink);
+  background-image:
+    linear-gradient(90deg, transparent 22px, rgba(248, 113, 113, 0.6) 22px, rgba(248, 113, 113, 0.6) 23px, transparent 23px),
+    repeating-linear-gradient(180deg, transparent 0 31px, rgba(255, 255, 255, 0.06) 31px 32px),
+    radial-gradient(120% 90% at 100% 0%, #1f7a4d 0%, transparent 60%),
+    linear-gradient(135deg, var(--color-ink), var(--color-ink-2));
+}
+.khata-lines-light {
+  background-image:
+    linear-gradient(90deg, transparent 52px, rgba(239, 68, 68, 0.35) 52px, rgba(239, 68, 68, 0.35) 53px, transparent 53px);
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(1); opacity: 0.5; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+.pulse-ring { animation: pulse-ring 1.3s ease-out infinite; }
+
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.sheet-up { animation: sheet-up 0.22s ease-out; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 0.9s linear infinite; }
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* ---------- landing ---------- */
+html { scroll-behavior: smooth; }
+.landing-paper {
+  background-image:
+    radial-gradient(60% 50% at 0% 0%, rgba(234, 88, 12, 0.08), transparent 70%),
+    repeating-linear-gradient(180deg, transparent 0 39px, rgba(11, 61, 46, 0.05) 39px 40px);
+}
+.shop-sky {
+  background:
+    radial-gradient(80% 60% at 80% 0%, #ffd8a8 0%, transparent 60%),
+    linear-gradient(180deg, #ffe9cf 0%, #fdf3e4 55%, #f6e7d2 100%);
+  box-shadow: inset 0 0 0 1px rgba(11, 61, 46, 0.06);
+}
+.scene-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: 220px;
+  padding: 8px 13px;
+  border-radius: 16px;
+  background: #fff;
+  color: #1c1917;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.25;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  scale: 0.85;
+  transition: opacity 0.25s, scale 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
+  white-space: normal;
+  width: max-content;
+}
+.scene-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  transform: translateX(-50%) rotate(45deg);
+  border-radius: 2px;
+}
+.scene-bubble.app {
+  background: #0b3d2e;
+  color: #fff;
+}
+.scene-bubble.app::after { left: 15%; }
+.scene-bubble.show { opacity: 1; scale: 1; }
+.phone-tilt { transform: perspective(900px) rotateY(-10deg) rotateX(3deg); transition: transform 0.5s; }
+.phone-tilt:hover { transform: perspective(900px) rotateY(0) rotateX(0); }
+@keyframes entry-in { from { opacity: 0; transform: translateY(-10px) scale(0.96); } to { opacity: 1; transform: none; } }
+.entry-in { animation: entry-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes number-pop { 0% { transform: scale(1.15); color: #fcd34d; } 100% { transform: none; } }
+.number-pop { animation: number-pop 0.6s ease-out; transform-origin: left; }
+@keyframes caption-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.caption-in { animation: caption-in 0.4s ease-out; }
+@keyframes eq { 0%, 100% { height: 4px; } 50% { height: 16px; } }
+.eq-bar { height: 4px; animation: eq 0.6s ease-in-out infinite; }
+@keyframes draw-line { from { stroke-dashoffset: 320; } to { stroke-dashoffset: 0; } }
+.draw-line { stroke-dasharray: 320; animation: draw-line 1.2s 0.3s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .entry-in, .number-pop, .caption-in, .draw-line, .eq-bar { animation: none; }
+}
+@keyframes leader-flow { to { stroke-dashoffset: -18; } }
+.leader-flow { animation: leader-flow 0.8s linear infinite; }
+@keyframes leader-ring { 0% { r: 8; opacity: 0.9; } 100% { r: 20; opacity: 0; } }
+.leader-ring { animation: leader-ring 1.6s ease-out infinite; }

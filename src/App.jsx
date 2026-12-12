@@ -758,17 +758,14 @@ function WisprTag() {
   );
 }
 
-// A text box made for Wispr Flow dictation. Wispr types the whole sentence in one go,
-// so when a burst of words lands and then stops, the command runs by itself, with no
-// need to touch the send button. Typing letter by letter waits for the button.
+// A text box made for Wispr Flow dictation. Nothing runs until the send arrow (or Enter)
+// is pressed, so the owner can read and fix the words first.
 function WisprBox({ typed, setTyped, onSubmit, onClose }) {
-  const timer = useRef(null);
-  const burst = useRef(false);
+  const burst = useRef(false); // set when words land in one go, i.e. dictated by Wispr
   const ref = useRef(null);
   const formRef = useRef(null);
   useEffect(() => {
     ref.current?.focus();
-    return () => clearTimeout(timer.current);
   }, []);
   // A tap anywhere outside the box closes it (the keyboard button toggles it itself).
   useEffect(() => {
@@ -780,7 +777,6 @@ function WisprBox({ typed, setTyped, onSubmit, onClose }) {
     return () => document.removeEventListener("pointerdown", away);
   }, [onClose]);
   const submit = (text, source) => {
-    clearTimeout(timer.current);
     burst.current = false;
     if (text.trim()) onSubmit(text.trim(), source);
   };
@@ -808,8 +804,7 @@ function WisprBox({ typed, setTyped, onSubmit, onClose }) {
             setTyped(next);
             // Dictation lands as a paste or several words at once.
             if (added >= 4 || inputType === "insertFromPaste" || inputType === "insertReplacementText") burst.current = true;
-            clearTimeout(timer.current);
-            if (burst.current) timer.current = setTimeout(() => submit(next, "wispr"), 1100);
+            if (!next) burst.current = false;
           }}
           placeholder={t("typeHere")}
           className="min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-[16px] text-stone-900 outline-none placeholder:text-stone-400"

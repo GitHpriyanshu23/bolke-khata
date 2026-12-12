@@ -116,7 +116,10 @@ export default function App() {
   // A follow-up answer: by mic in voice mode, from the Wispr box in Wispr mode.
   async function ask(ms) {
     if (voiceMode.current && canHear()) return (await hear(ms)).text;
-    if (viaRef.current === "wispr") return nextTyped();
+    if (viaRef.current === "wispr") {
+      setShowKeyboard(true); // reopen the box for the answer
+      return nextTyped();
+    }
     return "";
   }
 
@@ -584,6 +587,7 @@ export default function App() {
         setTyped={setTyped}
         onTyped={(text, source) => {
           setTyped("");
+          setShowKeyboard(false); // sent: put the box away so the reply and card are visible
           runTyped(text, source);
         }}
         via={via}
@@ -689,9 +693,10 @@ function VoiceLayer(props) {
         {/* bottom bar */}
         <div className={`pointer-events-auto pt-3 ${listeningMain || thinking ? "" : "bg-linear-to-t from-paper via-paper to-paper/0"}`}>
           <div className="mx-auto max-w-md px-4 pb-5">
-            {showKeyboard && <WisprBox key={lang} typed={typed} setTyped={setTyped} onSubmit={onTyped} />}
+            {showKeyboard && <WisprBox key={lang} typed={typed} setTyped={setTyped} onSubmit={onTyped} onClose={() => setShowKeyboard(false)} />}
             <div className="flex items-center justify-between">
               <button
+                data-wispr-toggle
                 onClick={() => setShowKeyboard(!showKeyboard)}
                 className={`flex h-12 items-center gap-1.5 rounded-2xl px-3 shadow-sm ${showKeyboard ? "bg-stone-900 text-white" : "bg-white text-stone-700"}`}
                 aria-label={t("wisprTitle")}
@@ -756,14 +761,24 @@ function WisprTag() {
 // A text box made for Wispr Flow dictation. Wispr types the whole sentence in one go,
 // so when a burst of words lands and then stops, the command runs by itself, with no
 // need to touch the send button. Typing letter by letter waits for the button.
-function WisprBox({ typed, setTyped, onSubmit }) {
+function WisprBox({ typed, setTyped, onSubmit, onClose }) {
   const timer = useRef(null);
   const burst = useRef(false);
   const ref = useRef(null);
+  const formRef = useRef(null);
   useEffect(() => {
     ref.current?.focus();
     return () => clearTimeout(timer.current);
   }, []);
+  // A tap anywhere outside the box closes it (the keyboard button toggles it itself).
+  useEffect(() => {
+    const away = (e) => {
+      if (formRef.current?.contains(e.target) || e.target.closest?.("[data-wispr-toggle]")) return;
+      onClose();
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [onClose]);
   const submit = (text, source) => {
     clearTimeout(timer.current);
     burst.current = false;
@@ -775,6 +790,7 @@ function WisprBox({ typed, setTyped, onSubmit }) {
         e.preventDefault();
         submit(typed, burst.current ? "wispr" : "typed");
       }}
+      ref={formRef}
       className="sheet-up mb-3 rounded-3xl bg-stone-900 p-2.5 text-white shadow-xl"
     >
       <div className="flex items-center gap-2 px-1.5 pt-0.5 pb-2">

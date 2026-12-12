@@ -1,5 +1,6 @@
 import { localParse } from "./localParser";
 import { getConfig } from "./voice";
+import { getLang } from "./i18n.js";
 
 // Ask the server-side LLM first; fall back to the on-device parser if it is slow, offline or unconfigured.
 export async function parse(transcript, customers) {
@@ -12,6 +13,7 @@ export async function parse(transcript, customers) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           transcript,
+          lang: getLang(),
           customers: customers.map(({ id, display_name, name_hi, aliases }) => ({
             id,
             display_name,

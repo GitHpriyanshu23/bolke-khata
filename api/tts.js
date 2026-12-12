@@ -6,13 +6,13 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return send(res, 405, { error: "POST only" });
   if (!hasSarvam()) return send(res, 501, { error: "No SARVAM_API_KEY configured" });
   try {
-    const { text } = await readJson(req);
+    const { text, language } = await readJson(req);
     if (!text) return send(res, 400, { error: "text required" });
     const { status, json: j } = await sarvamFetch("https://api.sarvam.ai/text-to-speech", {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         text: text.slice(0, 2500),
-        language_code: "hi-IN",
+        language_code: ["hi-IN", "en-IN", "mr-IN", "kn-IN"].includes(language) ? language : "hi-IN",
         model: "bulbul:v3",
         speaker: process.env.SARVAM_SPEAKER || "priya",
         pace: 1.1,

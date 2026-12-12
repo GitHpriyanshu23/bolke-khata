@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { load, save, resetDemo, balanceOf, lastPaymentDays, usualAmount, isToday, newId } from "./lib/store";
-import { parseAmounts, confusableAlternatives, isYes, isNo, digitsHindi, nameCorrection } from "./lib/localParser";
+import { load, save, resetDemo, balanceOf, lastPaymentDays, usualAmount, todaysEntries, newId } from "./lib/store";
+import { parseAmounts, confusableAlternatives, isYes, isNo, isNew, nameCorrection, baseName } from "./lib/localParser";
 import { matchCustomer, isSureMatch } from "./lib/match";
 import { listen, stopListening, speak, stopSpeaking, ting, canHear, micErrorMessage, configReady, unlockAudio } from "./lib/voice";
 import { parse } from "./lib/api";
-import { Header, Home, CustomerView, Reminders, CalendarView, Settings, Icon, Avatar, EXAMPLES, rs, itemText, waLink } from "./screens";
+import { Header, Home, CustomerView, Reminders, CalendarView, Settings, Icon, Avatar, rs, itemText, waLink } from "./screens";
+import { ImportView } from "./ImportView.jsx";
+import { t, setLang, nameOf, digitsSpoken } from "./lib/i18n.js";
 
-const hi = (c) => c?.name_hi || c?.display_name || "";
+const nm = nameOf;
 
 export default function App() {
   const [data, setData] = useState(load);
@@ -16,6 +18,13 @@ export default function App() {
     save(next);
     setData(next);
   };
+
+  // The language chosen in Settings: set before anything renders, so every t() call uses it.
+  const lang = data.settings.lang || "hi";
+  setLang(lang);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
 
   const [view, setView] = useState({ name: "home" });
   const [phase, setPhase] = useState("idle"); // idle | listening | thinking | speaking | confirm
@@ -29,12 +38,16 @@ export default function App() {
   const [showKeyboard, setShowKeyboard] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [typed, setTyped] = useState("");
+  const [via, setVia] = useState(null); // "wispr" when the words came from Wispr Flow
+  const viaRef = useRef(null);
   const [waPrompt, setWaPrompt] = useState(null); // shown when the browser blocks opening WhatsApp
   const [, setReady] = useState(false);
 
   const busy = useRef(false);
   const voiceMode = useRef(true);
   const choiceResolver = useRef(null);
+  const choiceMatch = useRef(null);
+  const textWaiter = useRef(null);
   const mutedRef = useRef(muted);
   useEffect(() => {
     mutedRef.current = muted;
@@ -67,11 +80,13 @@ export default function App() {
         if (done) return;
         done = true;
         choiceResolver.current = null;
+        choiceMatch.current = null;
         setChoice(null);
         stopListening();
         resolve(v);
       };
       choiceResolver.current = finish;
+      choiceMatch.current = matchVoice; // an answer dictated into the Wispr box counts too
       setChoice({ prompt, options });
       if (listenMs && voiceMode.current && canHear()) {
         hear(listenMs).then(({ text, error }) => {
@@ -84,6 +99,27 @@ export default function App() {
     });
   }
 
+  // The next answer from the Wispr box (e.g. the amount, when it was left out).
+  function nextTyped(ms = 20000) {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        textWaiter.current = null;
+        resolve("");
+      }, ms);
+      textWaiter.current = (x) => {
+        clearTimeout(timer);
+        textWaiter.current = null;
+        resolve(x);
+      };
+    });
+  }
+  // A follow-up answer: by mic in voice mode, from the Wispr box in Wispr mode.
+  async function ask(ms) {
+    if (voiceMode.current && canHear()) return (await hear(ms)).text;
+    if (viaRef.current === "wispr") return nextTyped();
+    return "";
+  }
+
   // ---------- entry points ----------
   async function onMic() {
     unlockAudio(); // synchronous, inside the tap
@@ -94,6 +130,8 @@ export default function App() {
     }
     busy.current = true;
     voiceMode.current = true;
+    viaRef.current = null;
+    setVia(null);
     setReply("");
     setCard(null);
     try {
@@ -109,7 +147,7 @@ export default function App() {
         return;
       }
       if (!text || (durationMs && durationMs < 800 && text.length < 4)) {
-        await say("आवाज़ साफ़ नहीं आई, फिर से बोलिए।");
+        await say(t("notClear"));
         return;
       }
       await handle(text);
@@ -119,10 +157,29 @@ export default function App() {
     }
   }
 
-  async function runTyped(text) {
-    if (!text.trim() || busy.current) return;
+  // Text from the Wispr Flow box (dictated) or typed. Dictated text keeps the voice flow:
+  // the app still speaks and listens for "haan".
+  async function runTyped(text, source = null) {
+    if (!text.trim()) return;
+    // Mid-conversation: the dictated text answers the open question ("haan", "nahi", an amount, a name).
+    if (textWaiter.current) {
+      setHeard(text);
+      return textWaiter.current(text);
+    }
+    if (choiceResolver.current) {
+      const v = choiceMatch.current?.(text);
+      if (v !== undefined) {
+        setHeard(text);
+        choiceResolver.current(v);
+      }
+      return;
+    }
+    if (busy.current) return;
     busy.current = true;
+    // Wispr Flow does the listening, so the app doesn't open its own mic; replies are still spoken.
     voiceMode.current = false;
+    viaRef.current = source;
+    setVia(source);
     setReply("");
     setCard(null);
     setHeard(text);
@@ -140,6 +197,7 @@ export default function App() {
     setPhase("thinking");
     const d = dataRef.current;
     const p = await parse(text, d.customers);
+    p.customer_name_spoken = baseName(p.customer_name_spoken);
     setPhase("speaking");
 
     switch (p.intent) {
@@ -150,14 +208,14 @@ export default function App() {
         const c = await resolveCustomer(p, { allowNew: false });
         if (!c) return;
         setView({ name: "customer", id: c.id });
-        return say(`${hi(c)} का ${balanceOf(dataRef.current.entries, c.id)} रुपये बाकी है।`);
+        return say(t("balanceIs", { name: nm(c), n: balanceOf(dataRef.current.entries, c.id) }));
       }
       case "today_total": {
-        const es = d.entries.filter((e) => isToday(e.created_at));
+        const es = todaysEntries(d.entries);
         const given = es.filter((e) => e.type === "credit").reduce((s, e) => s + e.amount, 0);
         const got = es.filter((e) => e.type === "payment").reduce((s, e) => s + e.amount, 0);
         setView({ name: "home" });
-        return say(`आज ${given} रुपये उधार गया, और ${got} रुपये जमा हुए।`);
+        return say(t("todayTotal", { given, got }));
       }
       case "undo":
         return undoLast();
@@ -166,35 +224,34 @@ export default function App() {
       case "remind_all": {
         const due = d.customers.filter((c) => balanceOf(d.entries, c.id) > 0 && c.phone);
         setView({ name: "reminders" });
-        return say(`${due.length} लोगों को व्हाट्सएप अलर्ट भेजना है। हरा बटन दबाते जाइए, हर बार मैसेज तैयार मिलेगा।`);
+        return say(t("remindAll", { n: due.length }));
       }
       case "remind_one": {
         const c = await resolveCustomer(p, { allowNew: false });
         if (!c) return;
         const bal = balanceOf(dataRef.current.entries, c.id);
-        if (bal <= 0) return say(`${hi(c)} का कोई पैसा बाकी नहीं है।`);
+        if (bal <= 0) return say(t("nothingDue", { name: nm(c) }));
         if (!c.phone) {
           setView({ name: "customer", id: c.id });
-          return say(`${hi(c)} का व्हाट्सएप नंबर नहीं है। नीचे नंबर जोड़िए।`);
+          return say(t("noPhone", { name: nm(c) }));
         }
         const opened = openWhatsApp(c, bal);
-        return say(opened ? `${hi(c)} को ${bal} रुपये का अलर्ट व्हाट्सएप में तैयार है। भेजो दबाइए।` : `${hi(c)} का व्हाट्सएप खोलने के लिए हरा बटन दबाइए।`);
+        return say(opened ? t("remindReady", { name: nm(c), n: bal }) : t("remindTap", { name: nm(c) }));
       }
       case "show_calendar":
         setView({ name: "calendar" });
-        return say("तारीख वार हिसाब। किसी भी दिन पर दबाइए।");
+        return say(t("calendarSay"));
+      case "import_old":
+        setView({ name: "import" });
+        return say(t("importSay"));
       default: {
-        await say("समझा नहीं। उधार लिखना है, पैसा जमा करना है, या हिसाब देखना है?");
-        const v = await waitChoice("क्या करना है?", [
-          { label: "उधार लिखना", value: "credit", sub: "रमेश को 50 रुपये उधार" },
-          { label: "पैसा जमा", value: "payment", sub: "रमेश ने 200 दिए" },
-          { label: "हिसाब देखना", value: "balance", sub: "रमेश का कितना बाकी?" },
+        await say(t("notUnderstood"));
+        const v = await waitChoice(t("whatToDo"), [
+          { label: t("optCredit"), value: "credit", sub: t("exCredit") },
+          { label: t("optPayment"), value: "payment", sub: t("exPayment") },
+          { label: t("optBalance"), value: "balance", sub: t("exBalance") },
         ]);
-        const examples = {
-          credit: "बोलिए: रमेश को पचास रुपये उधार।",
-          payment: "बोलिए: रमेश ने दो सौ दिए।",
-          balance: "बोलिए: रमेश का कितना बाकी है?",
-        };
+        const examples = { credit: t("sayCredit"), payment: t("sayPayment"), balance: t("sayBalance") };
         if (examples[v]) await say(examples[v]);
       }
     }
@@ -222,62 +279,62 @@ export default function App() {
 
     // Close but not sure ("Chinky ki mummy" ≈ "Pinky ki mummy"): ask, never guess.
     if (match && spoken) {
-      await say(allowNew ? `${hi(match)}? या नया ग्राहक, ${spoken}?` : `${hi(match)} कहा आपने?`);
+      await say(allowNew ? t("askWhichOrNew", { match: nm(match), spoken }) : t("askDidYouSay", { match: nm(match) }));
       const fw = spoken.toLowerCase().split(/\s+/)[0];
       const v = await waitChoice(
-        `“${spoken}” — कौन?`,
+        t("who", { spoken }),
         [
-          { label: match.display_name, value: "existing", sub: `${rs(balanceOf(d.entries, match.id))} बाकी` },
-          ...(allowNew ? [{ label: `+ नया: ${spoken}`, value: "new", tone: "green" }] : []),
-          { label: "रद्द करें", value: null, tone: "ghost" },
+          { label: nm(match), value: "existing", sub: t("dueSub", { amt: rs(balanceOf(d.entries, match.id)) }) },
+          ...(allowNew ? [{ label: t("newPrefix", { spoken }), value: "new", tone: "green" }] : []),
+          { label: t("cancel"), value: null, tone: "ghost" },
         ],
         {
           listenMs: 5000,
-          matchVoice: (t) => {
-            if (/(naya|नया|new)/i.test(t)) return allowNew ? "new" : null;
-            if (isSureMatch(match, t) || isYes(t)) return "existing";
-            if (fw && t.toLowerCase().includes(fw)) return allowNew ? "new" : null;
-            if (isNo(t)) return allowNew ? "new" : null;
+          matchVoice: (x) => {
+            if (isNew(x)) return allowNew ? "new" : null;
+            if (isSureMatch(match, x) || isYes(x)) return "existing";
+            if (fw && x.toLowerCase().includes(fw)) return allowNew ? "new" : null;
+            if (isNo(x)) return allowNew ? "new" : null;
             return undefined;
           },
         },
       );
       if (v === "existing") return learnAlias(match, spoken);
       if (v === "new") return createCustomer(spoken);
-      await say("ठीक है, रद्द किया।");
+      await say(t("cancelled"));
       return null;
     }
 
     if (candidates.length > 1) {
-      const short = spoken || "कौन";
-      await say(`कौनसे ${short}?`);
+      const short = spoken || t("whoDefault");
+      await say(t("whichOne", { name: short }));
       const v = await waitChoice(
-        `कौनसे ${short}?`,
-        [...candidates.map((c) => ({ label: c.display_name, value: c.id, sub: `${rs(balanceOf(d.entries, c.id))} बाकी` })), { label: "रद्द करें", value: null, tone: "ghost" }],
-        { listenMs: 5000, matchVoice: (t) => matchCustomer(candidates, t).match?.id },
+        t("whichOne", { name: short }),
+        [...candidates.map((c) => ({ label: nm(c), value: c.id, sub: t("dueSub", { amt: rs(balanceOf(d.entries, c.id)) }) })), { label: t("cancel"), value: null, tone: "ghost" }],
+        { listenMs: 5000, matchVoice: (x) => matchCustomer(candidates, x).match?.id },
       );
       return v && v !== "timeout" ? d.customers.find((c) => c.id === v) : null;
     }
 
     if (!spoken) {
-      await say("किसका? नाम के साथ फिर से बोलिए।");
+      await say(t("whose"));
       return null;
     }
     if (!allowNew) {
-      await say(`${spoken} नाम का कोई ग्राहक नहीं मिला।`);
+      await say(t("noSuchCustomer", { spoken }));
       return null;
     }
-    await say(`नया ग्राहक है? ${spoken}, जोड़ दूं?`);
+    await say(t("newCustomerQ", { spoken }));
     const v = await waitChoice(
-      `नया ग्राहक जोड़ें: “${spoken}”?`,
+      t("addNewTitle", { spoken }),
       [
-        { label: "हां, जोड़ो", value: "yes", tone: "green" },
-        { label: "नहीं", value: "no", tone: "ghost" },
+        { label: t("yesAdd"), value: "yes", tone: "green" },
+        { label: t("no"), value: "no", tone: "ghost" },
       ],
-      { listenMs: 5000, matchVoice: (t) => (isNo(t) ? "no" : isYes(t) ? "yes" : undefined) },
+      { listenMs: 5000, matchVoice: (x) => (isNo(x) ? "no" : isYes(x) ? "yes" : undefined) },
     );
     if (v !== "yes") {
-      await say("ठीक है, रद्द किया।");
+      await say(t("cancelled"));
       return null;
     }
     return createCustomer(spoken);
@@ -291,14 +348,13 @@ export default function App() {
     let amount = p.amount;
     let confidence = p.confidence ?? 0.5;
     if (!amount) {
-      await say("कितने रुपये?");
-      let text = "";
-      if (voiceMode.current) text = (await hear(6000)).text;
+      await say(t("howMuch"));
+      const text = await ask(6000);
       const found = text ? parseAmounts(text) : [];
       amount = found.length ? found[found.length - 1].value : null;
       confidence = 0.75;
       if (!amount) {
-        await say("रकम समझ नहीं आई, रकम के साथ फिर से बोलिए।");
+        await say(t("amountNotClear"));
         return;
       }
     }
@@ -310,41 +366,42 @@ export default function App() {
       const bal = balanceOf(entries, c.id);
       const usual = usualAmount(entries, c.id);
       const reasons = [];
-      if (confidence < 0.8) reasons.push("आवाज़ पक्की नहीं");
-      if (amount > 2000) reasons.push("₹2,000 से ज़्यादा");
-      if (usual && amount >= usual * 10) reasons.push(`आम तौर पर ${rs(usual)}`);
+      if (confidence < 0.8) reasons.push(t("reasonVoice"));
+      if (amount > 2000) reasons.push(t("reasonBig"));
+      if (usual && amount >= usual * 10) reasons.push(t("reasonUsual", { amt: rs(usual) }));
       const alternatives = confidence >= 1 ? [] : confusableAlternatives(amount);
       const risky = reasons.length > 0 || alternatives.length > 0;
 
-      pending = { type: isCredit ? "credit" : "payment", customer: c, items: p.items || [], amount, transcript, source: p.source, reasons, alternatives, newBal: bal + (isCredit ? amount : -amount) };
+      pending = { type: isCredit ? "credit" : "payment", customer: c, items: p.items || [], amount, transcript, source: viaRef.current || p.source, reasons, alternatives, newBal: bal + (isCredit ? amount : -amount) };
       setCard(pending);
       setPhase("confirm");
 
-      const line = isCredit ? `${hi(c)}, ${amount} रुपये उधार।` : `${hi(c)} से ${amount} रुपये मिले।`;
-      await say(risky ? `${line} ${digitsHindi(amount)} — ${amount} रुपये? हां बोलिए।` : `${line} अब कुल बाकी ${pending.newBal}। सही है?`);
+      const line = isCredit ? t("lineCredit", { name: nm(c), n: amount }) : t("linePayment", { name: nm(c), n: amount });
+      await say(risky ? `${line} ${t("riskyQ", { digits: digitsSpoken(amount), n: amount })}` : `${line} ${t("safeQ", { bal: pending.newBal })}`);
 
       const options = [
-        { label: "सही है", value: "yes", tone: "green", icon: "check" },
-        ...alternatives.map((a) => ({ label: `${rs(a)} था`, value: a })),
-        { label: "नाम बदलो", value: "rename" },
-        { label: "गलत", value: "no", tone: "red", icon: "x" },
+        { label: t("correct"), value: "yes", tone: "green", icon: "check" },
+        ...alternatives.map((a) => ({ label: t("wasAmt", { amt: rs(a) }), value: a })),
+        { label: t("changeName"), value: "rename" },
+        { label: t("wrong"), value: "no", tone: "red", icon: "x" },
       ];
-      const matchVoice = (t) => {
-        const name = nameCorrection(t);
+      const matchVoice = (x) => {
+        const name = nameCorrection(x);
         if (name) return { rename: name };
-        if (isNo(t)) return "no";
-        if (isYes(t)) return "yes";
-        const n = parseAmounts(t).pop()?.value;
+        if (isNo(x)) return "no";
+        if (isYes(x)) return "yes";
+        const n = parseAmounts(x).pop()?.value;
         return n || undefined;
       };
-      let v = await waitChoice(risky ? `${rs(amount)} पक्का?` : "सही है?", options, { listenMs: 4000, matchVoice });
+      let v = await waitChoice(risky ? t("sureQ", { amt: rs(amount) }) : t("rightQ"), options, { listenMs: 4000, matchVoice });
 
       // Silence: safe entries auto-save (busy counter); risky ones wait for a tap.
-      if (v === "timeout" && risky) v = await waitChoice(`${rs(amount)} पक्का? बटन दबाइए`, options);
+      if (v === "timeout" && risky) v = await waitChoice(t("sureTap", { amt: rs(amount) }), options);
 
       if (v === "rename") {
-        await say("किसका है? नाम बोलिए।");
-        const name = voiceMode.current ? (await hear(6000)).text : window.prompt("ग्राहक का नाम") || "";
+        await say(t("whoseName"));
+        let name = await ask(6000);
+        if (!name && !voiceMode.current && viaRef.current !== "wispr") name = window.prompt(t("customerName")) || "";
         v = name.trim() ? { rename: nameCorrection(name) || name.trim() } : null;
         if (!v) continue;
       }
@@ -360,7 +417,7 @@ export default function App() {
       }
       if (v === "no" || v === null) {
         setCard(null);
-        await say("ठीक है, नहीं लिखा। फिर से बोलिए।");
+        await say(t("notSaved"));
         return;
       }
       break; // "yes" or a safe timeout
@@ -370,8 +427,9 @@ export default function App() {
     commit({ ...dataRef.current, entries: [...dataRef.current.entries, entry] });
     ting();
     setCard({ ...pending, saved: true });
-    setReply(`${c.display_name} — ${rs(entry.amount)} ${entry.type === "credit" ? "उधार" : "जमा"} लिख लिया`);
-    showUndo(`${c.display_name} · ${rs(entry.amount)} ${entry.type === "credit" ? "उधार" : "जमा"}`, entry.id);
+    const type = t(entry.type === "credit" ? "credit" : "payment");
+    setReply(t("savedReply", { name: nm(c), amt: rs(entry.amount), type }));
+    showUndo(`${nm(c)} · ${rs(entry.amount)} ${type}`, entry.id);
     setTimeout(() => setCard((cur) => (cur?.saved ? null : cur)), 1800);
   }
 
@@ -403,31 +461,31 @@ export default function App() {
   async function undoLast() {
     const d = dataRef.current;
     const last = d.entries[d.entries.length - 1];
-    if (!last) return say("कोई एंट्री नहीं है।");
+    if (!last) return say(t("noEntries"));
     const c = d.customers.find((x) => x.id === last.customer_id);
-    await say(`पिछली एंट्री: ${hi(c)}, ${last.amount} रुपये। हटा दूं?`);
+    await say(t("undoQ", { name: nm(c), n: last.amount }));
     const v = await waitChoice(
-      `हटाएं? ${c?.display_name} · ${rs(last.amount)}`,
+      t("deleteQ", { name: nm(c), amt: rs(last.amount) }),
       [
-        { label: "हां, हटाओ", value: "yes", tone: "red" },
-        { label: "नहीं", value: "no", tone: "ghost" },
+        { label: t("yesDelete"), value: "yes", tone: "red" },
+        { label: t("no"), value: "no", tone: "ghost" },
       ],
-      { listenMs: 5000, matchVoice: (t) => (isNo(t) ? "no" : isYes(t) ? "yes" : undefined) },
+      { listenMs: 5000, matchVoice: (x) => (isNo(x) ? "no" : isYes(x) ? "yes" : undefined) },
     );
-    if (v !== "yes") return say("ठीक है, नहीं हटाया।");
+    if (v !== "yes") return say(t("notDeleted"));
     removeEntry(last.id);
     setToast(null);
-    await say("पिछली एंट्री हटा दी।");
+    await say(t("deletedLast"));
   }
 
   async function editLast(amount) {
     const d = dataRef.current;
     const last = d.entries[d.entries.length - 1];
-    if (!last || !amount) return say("क्या बदलना है, समझ नहीं आया।");
+    if (!last || !amount) return say(t("editUnclear"));
     const c = d.customers.find((x) => x.id === last.customer_id);
     commit({ ...d, entries: d.entries.map((e) => (e.id === last.id ? { ...e, amount } : e)) });
     ting();
-    await say(`ठीक है, ${hi(c)} की आखिरी एंट्री अब ${amount} रुपये।`);
+    await say(t("edited", { name: nm(c), n: amount }));
   }
 
   // ---------- derived ----------
@@ -439,7 +497,7 @@ export default function App() {
     [data],
   );
   const stats = useMemo(() => {
-    const es = data.entries.filter((e) => isToday(e.created_at));
+    const es = todaysEntries(data.entries);
     return {
       given: es.filter((e) => e.type === "credit").reduce((s, e) => s + e.amount, 0),
       got: es.filter((e) => e.type === "payment").reduce((s, e) => s + e.amount, 0),
@@ -458,6 +516,7 @@ export default function App() {
       {view.name === "customer" && <CustomerView data={data} id={view.id} markSent={markSent} commit={commit} />}
       {view.name === "reminders" && <Reminders data={data} rows={rows} muted={muted} markSent={markSent} />}
       {view.name === "calendar" && <CalendarView data={data} setView={setView} />}
+      {view.name === "import" && <ImportView data={data} commit={commit} setView={setView} say={(x) => speak(x, { muted: mutedRef.current })} />}
 
       {waPrompt && (
         <div className="fixed inset-0 z-40 flex items-end bg-black/40" onClick={() => setWaPrompt(null)}>
@@ -466,8 +525,10 @@ export default function App() {
             <div className="flex items-center gap-3">
               <Avatar c={waPrompt.c} size="h-12 w-12 text-xl" />
               <div>
-                <div className="text-xl font-extrabold">{waPrompt.c.display_name}</div>
-                <div className="text-sm text-stone-500">{rs(waPrompt.bal)} बाकी · मैसेज और UPI लिंक तैयार</div>
+                <div className="text-xl font-extrabold">{nm(waPrompt.c)}</div>
+                <div className="text-sm text-stone-500">
+                  {t("dueSub", { amt: rs(waPrompt.bal) })} · {t("waReady")}
+                </div>
               </div>
             </div>
             <a
@@ -480,12 +541,22 @@ export default function App() {
               }}
               className="mt-4 flex items-center justify-center gap-2 rounded-2xl bg-[#25d366] py-4 text-lg font-extrabold text-[#073b20]"
             >
-              <Icon name="wa" className="h-6 w-6" /> WhatsApp खोलो
+              <Icon name="wa" className="h-6 w-6" /> {t("openWa")}
             </a>
           </div>
         </div>
       )}
-      {view.name === "settings" && <Settings data={data} commit={commit} onReset={() => commit(resetDemo())} />}
+      {view.name === "settings" && (
+        <Settings
+          data={data}
+          commit={commit}
+          setView={setView}
+          onReset={() => {
+            const fresh = resetDemo();
+            commit({ ...fresh, settings: { ...fresh.settings, lang } });
+          }}
+        />
+      )}
 
       <VoiceLayer
         phase={phase}
@@ -503,7 +574,7 @@ export default function App() {
         onUndoToast={() => {
           removeEntry(toast.entryId);
           setToast(null);
-          say("हटा दिया।");
+          say(t("deleted"));
         }}
         showKeyboard={showKeyboard}
         setShowKeyboard={setShowKeyboard}
@@ -511,15 +582,15 @@ export default function App() {
         setShowHelp={setShowHelp}
         typed={typed}
         setTyped={setTyped}
-        onTyped={(e) => {
-          e.preventDefault();
-          const t = typed;
+        onTyped={(text, source) => {
           setTyped("");
-          runTyped(t);
+          runTyped(text, source);
         }}
-        onExample={(t) => {
+        via={via}
+        lang={lang}
+        onExample={(text) => {
           setShowHelp(false);
-          runTyped(t);
+          runTyped(text);
         }}
         clearReply={() => setReply("")}
       />
@@ -530,14 +601,14 @@ export default function App() {
 // ---------------------------------------------------------------------------
 
 function VoiceLayer(props) {
-  const { phase, heard, reply, level, card, choice, toast, onMic, onPick, onUndoToast, showKeyboard, setShowKeyboard, showHelp, setShowHelp, typed, setTyped, onTyped, onExample, clearReply } = props;
+  const { phase, heard, reply, level, card, choice, toast, onMic, onPick, onUndoToast, showKeyboard, setShowKeyboard, showHelp, setShowHelp, typed, setTyped, onTyped, onExample, clearReply, via, lang } = props;
   const listeningMain = phase === "listening";
   const thinking = phase === "thinking";
   const sheetOpen = card || choice;
 
   return (
     <>
-      {(listeningMain || thinking) && !sheetOpen && <ListeningSheet phase={phase} heard={heard} level={level} onStop={onMic} />}
+      {(listeningMain || thinking) && !sheetOpen && <ListeningSheet phase={phase} heard={heard} level={level} onStop={onMic} via={via} />}
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30">
         <div className="pointer-events-auto mx-auto max-w-md px-3">
@@ -548,7 +619,7 @@ function VoiceLayer(props) {
               </span>
               <span className="flex-1 text-[15px]">{toast.text}</span>
               <button onClick={onUndoToast} className="rounded-lg bg-white/10 px-3 py-1 text-sm font-bold text-amber-300">
-                वापस लो
+                {t("undoBtn")}
               </button>
             </div>
           )}
@@ -561,9 +632,14 @@ function VoiceLayer(props) {
                 </span>
                 <div className="flex-1">
                   <div className="text-[17px] leading-snug font-semibold text-stone-900">{reply}</div>
-                  {heard && <div className="mt-1 text-sm text-stone-400">आपने कहा: “{heard}”</div>}
+                  {heard && (
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-stone-400">
+                      {via === "wispr" && <WisprTag />}
+                      {t("youSaid", { t: heard })}
+                    </div>
+                  )}
                 </div>
-                <button onClick={clearReply} className="text-stone-300" aria-label="बंद करें">
+                <button onClick={clearReply} className="text-stone-300" aria-label={t("close")}>
                   <Icon name="x" className="h-4 w-4" />
                 </button>
               </div>
@@ -578,7 +654,7 @@ function VoiceLayer(props) {
                   {!card && <div className="px-1 pt-2 pb-3 text-center text-lg font-bold">{choice.prompt}</div>}
                   {phase === "confirm" && level > 0 && (
                     <div className="mb-2 flex items-center justify-center gap-2 text-sm font-semibold text-ink">
-                      <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" /> “हां” या “नहीं” बोलिए…
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" /> {t("sayYesNo")}
                     </div>
                   )}
                   <div className={`grid gap-2 ${choice.options.length === 2 ? "grid-cols-2" : choice.options.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
@@ -613,27 +689,16 @@ function VoiceLayer(props) {
         {/* bottom bar */}
         <div className={`pointer-events-auto pt-3 ${listeningMain || thinking ? "" : "bg-linear-to-t from-paper via-paper to-paper/0"}`}>
           <div className="mx-auto max-w-md px-4 pb-5">
-            {showKeyboard && (
-              <form onSubmit={onTyped} className="sheet-up mb-3 flex gap-2">
-                <input
-                  autoFocus
-                  value={typed}
-                  onChange={(e) => setTyped(e.target.value)}
-                  placeholder="जैसे: रमेश को 50 रुपये उधार"
-                  className="min-w-0 flex-1 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-[16px] shadow-sm outline-none focus:border-ink"
-                />
-                <button className="flex w-12 items-center justify-center rounded-2xl bg-ink text-white" aria-label="भेजो">
-                  <Icon name="send" />
-                </button>
-              </form>
-            )}
+            {showKeyboard && <WisprBox key={lang} typed={typed} setTyped={setTyped} onSubmit={onTyped} />}
             <div className="flex items-center justify-between">
               <button
                 onClick={() => setShowKeyboard(!showKeyboard)}
-                className={`flex h-12 w-12 items-center justify-center rounded-2xl shadow-sm ${showKeyboard ? "bg-ink text-white" : "bg-white text-stone-600"}`}
-                aria-label="टाइप करें"
+                className={`flex h-12 items-center gap-1.5 rounded-2xl px-3 shadow-sm ${showKeyboard ? "bg-stone-900 text-white" : "bg-white text-stone-700"}`}
+                aria-label={t("wisprTitle")}
+                aria-pressed={showKeyboard}
               >
-                <Icon name="keyboard" />
+                <WisprMark className="h-5 w-5" />
+                <Icon name="keyboard" className="h-4 w-4 opacity-60" />
               </button>
 
               <div className="relative flex flex-col items-center">
@@ -642,7 +707,7 @@ function VoiceLayer(props) {
                   <span className="absolute inset-0 rounded-full bg-saffron/30 transition-transform duration-75" style={{ transform: `scale(${1 + level * 0.4})` }} />
                   <button
                     onClick={onMic}
-                    aria-label="बोलिए"
+                    aria-label={t("speak")}
                     className={`relative flex h-[76px] w-[76px] items-center justify-center rounded-full text-white shadow-xl transition active:scale-95 ${
                       listeningMain ? "bg-red-600 shadow-red-600/40" : "bg-saffron shadow-orange-600/40"
                     }`}
@@ -650,10 +715,10 @@ function VoiceLayer(props) {
                     {listeningMain ? <span className="h-6 w-6 rounded-md bg-white" /> : <Icon name="mic" className="h-9 w-9" />}
                   </button>
                 </div>
-                <div className={`mt-1 text-xs font-bold ${listeningMain || thinking ? "text-white/70" : "text-stone-500"}`}>{listeningMain ? "रोकने के लिए दबाइए" : phase === "idle" ? "दबाकर बोलिए" : " "}</div>
+                <div className={`mt-1 text-xs font-bold ${listeningMain || thinking ? "text-white/70" : "text-stone-500"}`}>{listeningMain ? t("tapToStop") : phase === "idle" ? t("tapToSpeak") : " "}</div>
               </div>
 
-              <button onClick={() => setShowHelp(true)} className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-stone-600 shadow-sm" aria-label="कैसे बोलें">
+              <button onClick={() => setShowHelp(true)} className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-stone-600 shadow-sm" aria-label={t("howToSpeak")}>
                 <Icon name="help" />
               </button>
             </div>
@@ -666,12 +731,92 @@ function VoiceLayer(props) {
   );
 }
 
-function ListeningSheet({ phase, heard, level, onStop }) {
+// Wispr Flow's mark (a voice-wave in a dark tile), drawn here so no image is needed.
+export function WisprMark({ className = "h-4 w-4" }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      <rect width="24" height="24" rx="6" fill="#151515" />
+      <g stroke="#fff" strokeWidth="2" strokeLinecap="round">
+        <path d="M7 10v4" />
+        <path d="M10.3 7.5v9" />
+        <path d="M13.7 9v6" />
+        <path d="M17 11v2" />
+      </g>
+    </svg>
+  );
+}
+function WisprTag() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-stone-900 px-2 py-0.5 text-[11px] font-bold text-white">
+      <WisprMark className="h-3 w-3" /> Wispr Flow
+    </span>
+  );
+}
+
+// A text box made for Wispr Flow dictation. Wispr types the whole sentence in one go,
+// so when a burst of words lands and then stops, the command runs by itself, with no
+// need to touch the send button. Typing letter by letter waits for the button.
+function WisprBox({ typed, setTyped, onSubmit }) {
+  const timer = useRef(null);
+  const burst = useRef(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    ref.current?.focus();
+    return () => clearTimeout(timer.current);
+  }, []);
+  const submit = (text, source) => {
+    clearTimeout(timer.current);
+    burst.current = false;
+    if (text.trim()) onSubmit(text.trim(), source);
+  };
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit(typed, burst.current ? "wispr" : "typed");
+      }}
+      className="sheet-up mb-3 rounded-3xl bg-stone-900 p-2.5 text-white shadow-xl"
+    >
+      <div className="flex items-center gap-2 px-1.5 pt-0.5 pb-2">
+        <WisprMark className="h-5 w-5 rounded-md ring-1 ring-white/20" />
+        <span className="text-sm font-bold">{t("wisprTitle")}</span>
+      </div>
+      <div className="flex gap-2">
+        <input
+          ref={ref}
+          value={typed}
+          onChange={(e) => {
+            const next = e.target.value;
+            const added = next.length - typed.length;
+            const inputType = e.nativeEvent?.inputType || "";
+            setTyped(next);
+            // Dictation lands as a paste or several words at once.
+            if (added >= 4 || inputType === "insertFromPaste" || inputType === "insertReplacementText") burst.current = true;
+            clearTimeout(timer.current);
+            if (burst.current) timer.current = setTimeout(() => submit(next, "wispr"), 1100);
+          }}
+          placeholder={t("typeHere")}
+          className="min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-[16px] text-stone-900 outline-none placeholder:text-stone-400"
+        />
+        <button className="flex w-12 items-center justify-center rounded-2xl bg-saffron text-white" aria-label={t("send")}>
+          <Icon name="send" />
+        </button>
+      </div>
+      <div className="px-1.5 pt-2 text-[12px] leading-snug text-white/70">{t("wisprHint")}</div>
+      <div className="px-1.5 pt-1 text-[11px] leading-snug text-white/45">{t("wisprKeys")}</div>
+    </form>
+  );
+}
+
+function ListeningSheet({ phase, heard, level, onStop, via }) {
   const bars = 28;
   return (
     <div className="fixed inset-0 z-20 flex items-end bg-black/30 backdrop-blur-[2px]" onClick={onStop}>
       <div className="sheet-up mx-auto w-full max-w-md rounded-t-[32px] bg-ink px-6 pt-6 pb-40 text-white" onClick={(e) => e.stopPropagation()}>
-        <div className="text-center text-sm font-semibold text-emerald-200/80">{phase === "thinking" ? "समझ रहा हूं…" : "सुन रहा हूं… बोलिए"}</div>
+        <div className="flex items-center justify-center gap-2 text-center text-sm font-semibold text-emerald-200/80">
+          {via === "wispr" && phase === "thinking" && <WisprTag />}
+          {phase === "thinking" ? t("thinking") : t("listening")}
+        </div>
         <div className="mt-5 flex h-16 items-center justify-center gap-[3px]">
           {phase === "thinking" ? (
             <span className="spin h-9 w-9 rounded-full border-4 border-white/20 border-t-amber-300" />
@@ -683,8 +828,8 @@ function ListeningSheet({ phase, heard, level, onStop }) {
             })
           )}
         </div>
-        <div className="mt-5 min-h-[3.5rem] text-center text-[22px] leading-snug font-bold">{heard ? `“${heard}”` : <span className="text-white/40">“रमेश को पचास रुपये उधार”</span>}</div>
-        {phase === "listening" && <div className="mt-2 text-center text-xs text-white/50">चुप होते ही अपने आप रुक जाएगा</div>}
+        <div className="mt-5 min-h-[3.5rem] text-center text-[22px] leading-snug font-bold">{heard ? `“${heard}”` : <span className="text-white/40">“{t("exCredit")}”</span>}</div>
+        {phase === "listening" && <div className="mt-2 text-center text-xs text-white/50">{t("autoStop")}</div>}
       </div>
     </div>
   );
@@ -698,9 +843,9 @@ function EntryCard({ card }) {
         <Avatar c={card.customer} size="h-12 w-12 text-xl" />
         <div className="min-w-0 flex-1">
           <div className={`text-xs font-extrabold ${card.saved ? "text-emerald-100" : credit ? "text-amber-700" : "text-emerald-700"}`}>
-            {card.saved ? "✓ खाते में लिख लिया" : credit ? "उधार लिखना है" : "पैसा जमा करना है"}
+            {card.saved ? t("cardSaved") : credit ? t("cardCredit") : t("cardPayment")}
           </div>
-          <div className="truncate text-xl font-extrabold">{card.customer.display_name}</div>
+          <div className="truncate text-xl font-extrabold">{nameOf(card.customer)}</div>
         </div>
         <div className="tabular text-[40px] leading-none font-black">{rs(card.amount)}</div>
       </div>
@@ -714,14 +859,16 @@ function EntryCard({ card }) {
         </div>
       )}
       <div className={`mt-3 flex items-center justify-between text-sm ${card.saved ? "text-emerald-100" : "text-stone-500"}`}>
-        <span>अब कुल बाकी</span>
+        <span>{t("newTotal")}</span>
         <span className="tabular font-bold">{rs(card.newBal)}</span>
       </div>
       {!card.saved && card.reasons?.length > 0 && (
-        <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">⚠ ध्यान दें: {card.reasons.join(" · ")}</div>
+        <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+          {t("careful")} {card.reasons.join(" · ")}
+        </div>
       )}
       <div className={`mt-2 truncate text-xs ${card.saved ? "text-emerald-100/80" : "text-stone-400"}`}>
-        🎙 “{card.transcript}” · {card.source === "ai" ? "AI" : "ऑफलाइन"}
+        🎙 “{card.transcript}” · {card.source === "wispr" ? t("viaWispr") : card.source === "ai" ? "Sarvam AI" : t("offline")}
       </div>
     </div>
   );
@@ -730,15 +877,15 @@ function EntryCard({ card }) {
 function HelpSheet({ onClose, onExample }) {
   return (
     <div className="fixed inset-0 z-40 flex items-end bg-black/40" onClick={onClose}>
-      <div className="sheet-up mx-auto w-full max-w-md rounded-t-[32px] bg-white p-5 pb-8" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet-up mx-auto max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-t-[32px] bg-white p-5 pb-8" onClick={(e) => e.stopPropagation()}>
         <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-stone-200" />
-        <div className="text-xl font-extrabold text-ink">ऐसे बोलिए</div>
-        <div className="mb-3 text-sm text-stone-500">माइक दबाइए और आम बोलचाल में बोलिए। किसी लाइन पर दबाकर आज़माइए।</div>
+        <div className="text-xl font-extrabold text-ink">{t("helpTitle")}</div>
+        <div className="mb-3 text-sm text-stone-500">{t("helpSub")}</div>
         <ul className="space-y-2">
-          {EXAMPLES.map(([tag, ex]) => (
+          {t("examples").map(([tag, ex]) => (
             <li key={ex}>
               <button onClick={() => onExample(ex)} className="flex w-full items-center gap-3 rounded-2xl bg-stone-50 px-3 py-3 text-left active:bg-stone-100">
-                <span className="w-16 shrink-0 rounded-lg bg-ink/10 py-1 text-center text-xs font-bold text-ink">{tag}</span>
+                <span className="w-20 shrink-0 rounded-lg bg-ink/10 px-1 py-1 text-center text-xs font-bold text-ink">{tag}</span>
                 <span className="text-[16px] font-semibold text-stone-800">“{ex}”</span>
               </button>
             </li>

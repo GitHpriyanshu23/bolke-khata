@@ -54,7 +54,7 @@ function seed() {
   return {
     customers: SEED_CUSTOMERS,
     entries: entries.sort((a, b) => a.created_at - b.created_at),
-    settings: { shop_name: "गुप्ता किराना स्टोर", upi_id: "guptakirana@upi" },
+    settings: { shop_name: "गुप्ता किराना स्टोर", upi_id: "guptakirana@upi", lang: "hi" },
   };
 }
 
@@ -70,6 +70,7 @@ function upgrade(data) {
     }
   }
   if (data.settings?.shop_name === "Gupta Kirana Store") data.settings.shop_name = "गुप्ता किराना स्टोर";
+  if (data.settings && !data.settings.lang) data.settings.lang = "hi";
   return data;
 }
 
@@ -105,12 +106,17 @@ export function lastPaymentDays(entries, customerId) {
   const pays = entries.filter((e) => e.customer_id === customerId && e.type === "payment");
   const first = entries.find((e) => e.customer_id === customerId);
   const ref = pays.length ? pays[pays.length - 1].created_at : first?.created_at;
-  return ref ? Math.floor((Date.now() - ref) / DAY) : 0;
+  return ref ? Math.max(0, Math.floor((Date.now() - ref) / DAY)) : 0;
 }
 
 export function usualAmount(entries, customerId) {
-  const amounts = entries.filter((e) => e.customer_id === customerId && e.type === "credit").map((e) => e.amount).sort((a, b) => a - b);
+  const amounts = entries.filter((e) => e.customer_id === customerId && e.type === "credit" && !e.opening).map((e) => e.amount).sort((a, b) => a - b);
   return amounts.length ? amounts[Math.floor(amounts.length / 2)] : null;
+}
+
+// Today's entries, leaving out balances brought in from the old paper khata.
+export function todaysEntries(entries) {
+  return entries.filter((e) => !e.opening && isToday(e.created_at));
 }
 
 export function isToday(ts) {

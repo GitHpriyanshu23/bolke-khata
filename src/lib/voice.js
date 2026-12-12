@@ -2,6 +2,7 @@
 // Hearing: Wispr Flow / Sarvam via /api/stt when the server has a key, else Chrome's Web Speech (hi-IN).
 // Speaking: Sarvam Bulbul via /api/tts when available, else the browser's Hindi voice.
 import { recordUtterance, stopRecording, getAudioCtx, unlockAudio } from "./recorder";
+import { speechCode, t } from "./i18n.js";
 export { unlockAudio };
 
 let config = { stt: null, tts: null, parse: null };
@@ -25,17 +26,18 @@ export function stopListening() {
   }
 }
 
-export async function listen({ maxMs = 9000, onLevel, onInterim } = {}) {
+// long: for reading a list aloud (old khata) — waits through longer pauses.
+export async function listen({ maxMs = 9000, onLevel, onInterim, long = false } = {}) {
   await configReady;
-  if (config.stt) return listenServer({ maxMs, onLevel });
-  if (SR) return listenBrowser({ maxMs, onLevel, onInterim });
+  if (config.stt) return listenServer({ maxMs, onLevel, silenceMs: long ? 2600 : undefined });
+  if (SR) return listenBrowser({ maxMs, onLevel, onInterim, long });
   return { text: "", durationMs: 0, error: "unsupported" };
 }
 
-async function listenServer({ maxMs, onLevel }) {
+async function listenServer({ maxMs, onLevel, silenceMs }) {
   let rec;
   try {
-    rec = await recordUtterance({ maxMs, onLevel });
+    rec = await recordUtterance({ maxMs, onLevel, ...(silenceMs ? { silenceMs } : {}) });
   } catch (e) {
     return { text: "", durationMs: 0, error: e.message };
   }
@@ -44,7 +46,7 @@ async function listenServer({ maxMs, onLevel }) {
     const r = await fetch("/api/stt", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ audio: rec.wav }),
+      body: JSON.stringify({ audio: rec.wav, language: speechCode() }),
     });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || "stt");
@@ -55,15 +57,15 @@ async function listenServer({ maxMs, onLevel }) {
   }
 }
 
-async function listenBrowser({ maxMs, onLevel, onInterim }) {
+async function listenBrowser({ maxMs, onLevel, onInterim, long }) {
   const stopLevel = await levelMeter(onLevel);
   try {
     return await new Promise((resolve) => {
       const rec = new SR();
       currentRec = rec;
-      rec.lang = "hi-IN";
+      rec.lang = speechCode();
       rec.interimResults = true;
-      rec.continuous = false;
+      rec.continuous = Boolean(long);
       let finalText = "";
       let interim = "";
       let start = 0;
@@ -129,21 +131,22 @@ async function levelMeter(onLevel) {
 // ---------- speaking ----------
 const ttsCache = new Map();
 let player = null;
-let hindiVoice = null;
-
-function pickVoice() {
+// The browser's own voice for the chosen language (used when there is no Sarvam key).
+function pickVoice(code = speechCode()) {
   const voices = window.speechSynthesis?.getVoices() || [];
-  hindiVoice =
-    voices.find((v) => v.lang === "hi-IN" && /google/i.test(v.name)) ||
-    voices.find((v) => v.lang === "hi-IN") ||
-    voices.find((v) => v.lang?.toLowerCase().startsWith("hi")) ||
-    null;
+  const two = code.slice(0, 2);
+  return (
+    voices.find((v) => v.lang === code && /google/i.test(v.name)) ||
+    voices.find((v) => v.lang === code) ||
+    voices.find((v) => v.lang?.toLowerCase().startsWith(two)) ||
+    null
+  );
 }
 if (typeof window !== "undefined" && window.speechSynthesis) {
-  pickVoice();
-  window.speechSynthesis.addEventListener?.("voiceschanged", pickVoice);
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.addEventListener?.("voiceschanged", () => pickVoice());
 }
-export const hasHindiVoice = () => Boolean(config.tts || hindiVoice);
+export const hasHindiVoice = () => Boolean(config.tts || pickVoice());
 
 export function stopSpeaking() {
   player?.pause();
@@ -156,17 +159,18 @@ export async function speak(text, { muted } = {}) {
   await configReady;
   if (config.tts) {
     try {
-      let src = ttsCache.get(text);
+      const language = speechCode();
+      let src = ttsCache.get(language + text);
       if (!src) {
         const r = await fetch("/api/tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({ text, language }),
         });
         const j = await r.json();
         if (!r.ok || !j.audio) throw new Error(j.error || "tts");
         src = `data:audio/mp3;base64,${j.audio}`;
-        ttsCache.set(text, src);
+        ttsCache.set(language + text, src);
       }
       await playUrl(src);
       return;
@@ -190,8 +194,9 @@ function speakBrowser(text) {
   return new Promise((resolve) => {
     if (!window.speechSynthesis) return resolve();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "hi-IN";
-    if (hindiVoice) u.voice = hindiVoice;
+    u.lang = speechCode();
+    const voice = pickVoice();
+    if (voice) u.voice = voice;
     u.rate = 1.05;
     u.onend = resolve;
     u.onerror = resolve;
@@ -218,19 +223,18 @@ export function ting() {
   }
 }
 
-// Hindi messages for mic problems, shown and spoken.
+// Messages for mic problems, shown and spoken in the chosen language.
+const MIC_KEYS = {
+  "not-allowed": "mic_not_allowed",
+  "service-not-allowed": "mic_no_api",
+  "no-mic": "mic_no_mic",
+  "audio-capture": "mic_no_mic",
+  "no-mic-api": "mic_no_api",
+  unsupported: "mic_unsupported",
+  network: "mic_network",
+  "stt-failed": "mic_stt_failed",
+  busy: "mic_busy",
+};
 export function micErrorMessage(code) {
-  return (
-    {
-      "not-allowed": "माइक की अनुमति नहीं मिली। ऊपर एड्रेस बार में 🔒 दबाकर माइक Allow कीजिए।",
-      "no-mic": "माइक नहीं मिला। माइक जोड़कर फिर कोशिश कीजिए।",
-      "no-mic-api": "इस ब्राउज़र में माइक नहीं चलता। Chrome में खोलिए।",
-      unsupported: "इस ब्राउज़र में आवाज़ पहचान नहीं है। Chrome में खोलिए, या Sarvam key डालिए।",
-      network: "आवाज़ पहचानने के लिए इंटरनेट चाहिए।",
-      "service-not-allowed": "इस ब्राउज़र में आवाज़ पहचान बंद है। Chrome में खोलिए।",
-      "audio-capture": "माइक नहीं मिला।",
-      "stt-failed": "सर्वर से आवाज़ नहीं पहचानी गई। फिर बोलिए या टाइप कीजिए।",
-      busy: "एक सेकंड रुककर फिर दबाइए।",
-    }[code] || "आवाज़ साफ़ नहीं आई, फिर से बोलिए।"
-  );
+  return t(MIC_KEYS[code] || "notClear");
 }

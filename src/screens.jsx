@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { LogoMark } from "./Logo.jsx";
 import { balanceOf, lastPaymentDays } from "./lib/store";
 import { speak, getConfig, hasHindiVoice } from "./lib/voice";
+import { t, nameOf, locale, LANGS, inScript } from "./lib/i18n.js";
 
 export const rs = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 export const itemText = (i) => [i.qty, i.unit, i.name].filter(Boolean).join(" ");
@@ -22,6 +23,8 @@ const P = {
   send: "M4 12h16M14 6l6 6-6 6",
   calendar: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z",
   book: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm0 13a3 3 0 0 1 3-3h11M9 8h6",
+  camera: "M4 8h3l2-3h6l2 3h3v11H4V8Zm8 9a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
+  contact: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0",
 };
 export function Icon({ name, className = "h-5 w-5", fill = false }) {
   return (
@@ -36,7 +39,7 @@ export function Avatar({ c, size = "h-11 w-11 text-lg", overdue }) {
   const h = [...c.id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
   return (
     <div className={`flex shrink-0 items-center justify-center rounded-2xl font-bold ${size} ${overdue ? "bg-red-100 text-red-700" : AVATAR[h % AVATAR.length]}`}>
-      {(c.name_hi || c.display_name).slice(0, 1)}
+      {[...nameOf(c)][0]}
     </div>
   );
 }
@@ -47,25 +50,25 @@ export function Header({ data, muted, setMuted, view, setView }) {
     <header className="sticky top-0 z-10 bg-paper/90 px-4 pt-4 pb-3 backdrop-blur">
       <div className="flex items-center gap-3">
         {home ? (
-          <a href="#/" aria-label="होम पेज" className="shrink-0">
+          <a href="#/" aria-label={t("home")} className="shrink-0">
             <LogoMark size={44} className="drop-shadow-[0_6px_10px_rgba(11,61,46,0.25)]" />
           </a>
         ) : (
-          <button onClick={() => setView({ name: "home" })} className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-stone-700 shadow-sm" aria-label="वापस">
+          <button onClick={() => setView({ name: "home" })} className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-stone-700 shadow-sm" aria-label={t("back")}>
             <Icon name="back" className="h-6 w-6" />
           </button>
         )}
         <div className="min-w-0 flex-1">
-          <div className="text-[22px] leading-none font-extrabold tracking-tight text-ink">बोलके खाता</div>
-          <div className="mt-1 truncate text-sm text-stone-500">{data.settings.shop_name}</div>
+          <div className="truncate text-[22px] leading-tight font-extrabold tracking-tight text-ink">{t("brand")}</div>
+          <div className="mt-1 truncate text-sm text-stone-500">{inScript(data.settings.shop_name)}</div>
         </div>
-        <button onClick={() => setView({ name: "calendar" })} className={`flex h-11 w-11 items-center justify-center rounded-2xl shadow-sm ${view.name === "calendar" ? "bg-ink text-white" : "bg-white text-stone-700"}`} aria-label="कैलेंडर">
+        <button onClick={() => setView({ name: "calendar" })} className={`flex h-11 w-11 items-center justify-center rounded-2xl shadow-sm ${view.name === "calendar" ? "bg-ink text-white" : "bg-white text-stone-700"}`} aria-label={t("calendar")}>
           <Icon name="calendar" />
         </button>
-        <button onClick={() => setMuted(!muted)} className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-stone-700 shadow-sm" aria-label={muted ? "आवाज़ चालू करें" : "आवाज़ बंद करें"}>
+        <button onClick={() => setMuted(!muted)} className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-stone-700 shadow-sm" aria-label={muted ? t("soundOn") : t("soundOff")}>
           <Icon name={muted ? "mute" : "sound"} />
         </button>
-        <button onClick={() => setView({ name: "settings" })} className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-stone-700 shadow-sm" aria-label="सेटिंग">
+        <button onClick={() => setView({ name: "settings" })} className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-stone-700 shadow-sm" aria-label={t("settings")}>
           <Icon name="gear" />
         </button>
       </div>
@@ -80,15 +83,17 @@ export function Home({ data, stats, rows, setView }) {
   return (
     <main className="px-4">
       <section className="khata-lines relative overflow-hidden rounded-3xl p-5 pl-9 text-white shadow-xl shadow-ink/25">
-        <div className="text-sm font-medium text-emerald-100/80">कुल बाकी · {rows.filter((r) => r.bal > 0).length} ग्राहक</div>
+        <div className="text-sm font-medium text-emerald-100/80">
+          {t("totalDue")} · {t("customersN", { n: rows.filter((r) => r.bal > 0).length })}
+        </div>
         <div className="tabular mt-0.5 text-[44px] leading-tight font-extrabold">{rs(stats.total)}</div>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <div className="rounded-2xl bg-white/10 px-3 py-2">
-            <div className="text-xs text-emerald-100/80">आज उधार गया</div>
+            <div className="text-xs text-emerald-100/80">{t("todayGiven")}</div>
             <div className="tabular text-xl font-bold text-amber-300">↑ {rs(stats.given)}</div>
           </div>
           <div className="rounded-2xl bg-white/10 px-3 py-2">
-            <div className="text-xs text-emerald-100/80">आज जमा हुआ</div>
+            <div className="text-xs text-emerald-100/80">{t("todayGot")}</div>
             <div className="tabular text-xl font-bold text-emerald-300">↓ {rs(stats.got)}</div>
           </div>
         </div>
@@ -100,27 +105,30 @@ export function Home({ data, stats, rows, setView }) {
             <Icon name="wa" className="h-5 w-5" />
           </span>
           <span className="flex-1">
-            <span className="block font-bold text-red-800">{overdueCount} ग्राहक 30 दिन से ज़्यादा बाकी</span>
-            <span className="block text-sm text-red-700/80">बोलिए “सबको रिमाइंडर भेजो”</span>
+            <span className="block font-bold text-red-800">{t("overdueN", { n: overdueCount })}</span>
+            <span className="block text-sm text-red-700/80">{t("sayRemindAll")}</span>
           </span>
           <span className="text-red-700">›</span>
         </button>
       )}
 
-      <div className="mt-5 mb-2 flex items-center gap-2">
+      <div className="-mx-4 mt-5 mb-2 flex items-center gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
         {[
-          ["due", "बाकी वाले"],
-          ["late", "30+ दिन"],
-          ["all", "सभी"],
+          ["due", t("filterDue")],
+          ["late", t("filterLate")],
+          ["all", t("filterAll")],
         ].map(([k, label]) => (
           <button
             key={k}
             onClick={() => setFilter(k)}
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${filter === k ? "bg-ink text-white" : "bg-white text-stone-600 shadow-sm"}`}
+            className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-semibold whitespace-nowrap transition ${filter === k ? "bg-ink text-white" : "bg-white text-stone-600 shadow-sm"}`}
           >
             {label}
           </button>
         ))}
+        <button onClick={() => setView({ name: "import" })} className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-ink shadow-sm">
+          <Icon name="book" className="h-4 w-4" /> {t("openImport")}
+        </button>
       </div>
 
       <ul className="space-y-2">
@@ -131,26 +139,28 @@ export function Home({ data, stats, rows, setView }) {
               <button onClick={() => setView({ name: "customer", id: c.id })} className="flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-3 text-left shadow-sm transition active:scale-[0.99]">
                 <Avatar c={c} overdue={overdue} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[17px] font-bold text-stone-900">{c.display_name}</div>
+                  <div className="truncate text-[17px] font-bold text-stone-900">{nameOf(c)}</div>
                   {overdue ? (
-                    <span className="mt-0.5 inline-block rounded-md bg-red-100 px-1.5 text-xs font-bold text-red-700">{days} दिन से पैसा नहीं आया</span>
+                    <span className="mt-0.5 inline-block rounded-md bg-red-100 px-1.5 text-xs font-bold text-red-700">{t("noPayDays", { n: days })}</span>
                   ) : (
-                    <div className="text-sm text-stone-500">आखिरी जमा {days === 0 ? "आज" : `${days} दिन पहले`}</div>
+                    <div className="text-sm text-stone-500">{t("lastPaid", { when: days === 0 ? t("today") : t("daysAgo", { n: days }) })}</div>
                   )}
                 </div>
                 <div className="text-right">
                   <div className={`tabular text-xl font-extrabold ${overdue ? "text-red-600" : bal > 0 ? "text-stone-900" : "text-emerald-700"}`}>{rs(bal)}</div>
-                  <div className="text-[11px] text-stone-400">{bal > 0 ? "बाकी" : "हिसाब साफ़"}</div>
+                  <div className="text-[11px] text-stone-400">{bal > 0 ? t("due") : t("settled")}</div>
                 </div>
               </button>
             </li>
           );
         })}
-        {shown.length === 0 && <li className="py-8 text-center text-stone-400">यहां कोई नहीं</li>}
+        {shown.length === 0 && <li className="py-8 text-center text-stone-400">{t("nobodyHere")}</li>}
       </ul>
     </main>
   );
 }
+
+const canPickContact = typeof navigator !== "undefined" && "contacts" in navigator && "select" in (navigator.contacts || {});
 
 export function CustomerView({ data, id, markSent, commit }) {
   const [phone, setPhone] = useState("");
@@ -159,17 +169,34 @@ export function CustomerView({ data, id, markSent, commit }) {
   const bal = balanceOf(data.entries, id);
   const days = lastPaymentDays(data.entries, id);
   const list = data.entries.filter((e) => e.customer_id === id).slice().reverse();
+  const savePhone = (raw, contactName) => {
+    const digits = String(raw || "").replace(/\D/g, "").slice(-10);
+    if (digits.length !== 10) return;
+    const aliases = contactName && !(c.aliases || []).includes(contactName) ? [...(c.aliases || []), contactName] : c.aliases;
+    commit({ ...data, customers: data.customers.map((x) => (x.id === c.id ? { ...x, phone: digits, aliases } : x)) });
+    setPhone("");
+  };
+  const pickContact = async () => {
+    try {
+      const [p] = await navigator.contacts.select(["name", "tel"], { multiple: false });
+      if (p?.tel?.[0]) savePhone(p.tel[0], p.name?.[0]); // the saved contact name helps voice matching later
+    } catch {
+      /* closed the picker */
+    }
+  };
   return (
     <main className="px-4">
       <section className="khata-lines rounded-3xl p-5 pl-9 text-white shadow-xl shadow-ink/25">
         <div className="flex items-center gap-3">
           <Avatar c={c} size="h-12 w-12 text-xl" />
           <div className="min-w-0">
-            <div className="truncate text-2xl font-extrabold">{c.display_name}</div>
-            <div className="text-sm text-emerald-100/80">{c.phone ? `+91 ${c.phone}` : "नंबर नहीं है"} · आखिरी जमा {days} दिन पहले</div>
+            <div className="truncate text-2xl font-extrabold">{nameOf(c)}</div>
+            <div className="text-sm text-emerald-100/80">
+              {c.phone ? `+91 ${c.phone}` : t("noNumber")} · {t("lastPaid", { when: days === 0 ? t("today") : t("daysAgo", { n: days }) })}
+            </div>
           </div>
         </div>
-        <div className="mt-4 text-sm text-emerald-100/80">कुल बाकी</div>
+        <div className="mt-4 text-sm text-emerald-100/80">{t("totalDue")}</div>
         <div className="tabular text-[44px] leading-tight font-extrabold">{rs(bal)}</div>
         {bal > 0 && c.phone && (
           <a
@@ -179,44 +206,47 @@ export function CustomerView({ data, id, markSent, commit }) {
             onClick={() => markSent(c.id)}
             className="mt-3 flex items-center justify-center gap-2 rounded-2xl bg-[#25d366] py-3 font-bold text-[#073b20]"
           >
-            <Icon name="wa" /> {sentToday(data, c.id) ? "आज भेजा ✓ · फिर से भेजो" : "WhatsApp पर याद दिलाओ"}
+            <Icon name="wa" /> {sentToday(data, c.id) ? t("sentAgain") : t("remindOnWa")}
           </a>
         )}
       </section>
 
-      {(
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const digits = phone.replace(/\D/g, "").slice(-10);
-            if (digits.length !== 10) return;
-            commit({ ...data, customers: data.customers.map((x) => (x.id === c.id ? { ...x, phone: digits } : x)) });
-            setPhone("");
-          }}
-          className="mt-3 flex gap-2 rounded-2xl bg-white p-3 shadow-sm"
-        >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          savePhone(phone);
+        }}
+        className="mt-3 rounded-2xl bg-white p-3 shadow-sm"
+      >
+        <div className="flex gap-2">
           <input
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             inputMode="numeric"
-            placeholder={c.phone ? "नंबर बदलें (10 अंक)" : "WhatsApp नंबर (10 अंक)"}
+            placeholder={c.phone ? t("changeNumber") : t("waNumber")}
             className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-lg"
           />
-          <button className="rounded-xl bg-ink px-4 font-bold text-white">{c.phone ? "बदलें" : "जोड़ें"}</button>
-        </form>
-      )}
+          <button className="rounded-xl bg-ink px-4 font-bold text-white">{c.phone ? t("change") : t("add")}</button>
+        </div>
+        {/* Android Chrome can open the phone's contacts; only the picked contact is shared, nothing is uploaded. */}
+        {canPickContact && (
+          <button type="button" onClick={pickContact} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-stone-100 py-2 text-sm font-bold text-stone-700">
+            <Icon name="contact" className="h-4 w-4" /> {t("pickContact")}
+          </button>
+        )}
+      </form>
 
-      <h2 className="mt-5 mb-2 px-1 text-sm font-bold text-stone-500">खाते की एंट्री</h2>
+      <h2 className="mt-5 mb-2 px-1 text-sm font-bold text-stone-500">{t("entries")}</h2>
       <ul className="khata-lines-light overflow-hidden rounded-3xl bg-white shadow-sm">
         {list.map((e) => (
           <li key={e.id} className="flex gap-3 border-b border-sky-100 py-3 pr-4 pl-3 last:border-0">
             <div className="w-10 shrink-0 text-center leading-tight">
               <div className="text-lg font-bold text-stone-800">{new Date(e.created_at).getDate()}</div>
-              <div className="text-[11px] text-stone-400">{new Date(e.created_at).toLocaleDateString("hi-IN", { month: "short" })}</div>
+              <div className="text-[11px] text-stone-400">{new Date(e.created_at).toLocaleDateString(locale(), { month: "short" })}</div>
             </div>
             <div className="min-w-0 flex-1 pl-2">
               <div className="flex items-baseline justify-between gap-2">
-                <span className={`text-sm font-bold ${e.type === "credit" ? "text-amber-700" : "text-emerald-700"}`}>{e.type === "credit" ? "उधार" : "जमा"}</span>
+                <span className={`text-sm font-bold ${e.type === "credit" ? "text-amber-700" : "text-emerald-700"}`}>{e.type === "credit" ? t("credit") : t("payment")}</span>
                 <span className={`tabular text-lg font-extrabold ${e.type === "credit" ? "text-stone-900" : "text-emerald-700"}`}>
                   {e.type === "credit" ? "+" : "−"}
                   {rs(e.amount)}
@@ -239,11 +269,11 @@ export function reminderText(data, c, bal) {
     .slice(-3)
     .flatMap((e) => (e.items?.length ? e.items.map((i) => i.name) : [rs(e.amount)]));
   const upi = `upi://pay?pa=${encodeURIComponent(upi_id)}&pn=${encodeURIComponent(shop_name)}&am=${bal}&cu=INR`;
-  return `नमस्ते ${c.display_name} जी 🙏\n${shop_name} में आपका ${rs(bal)} बाकी है।\nपिछला सामान: ${recent.join(", ")}\nUPI से भेजें: ${upi_id}\n${upi}\nधन्यवाद!`;
+  return t("reminderText", { name: nameOf(c), shop: shop_name, amt: rs(bal), items: recent.join(", "), upi: upi_id, link: upi });
 }
 
 export function reminderSpoken(data, c, bal) {
-  return `नमस्ते ${c.name_hi || c.display_name} जी। ${data.settings.shop_name} में आपका ${Math.round(bal)} रुपये बाकी है। जब सुविधा हो, UPI से भेज दीजिए। धन्यवाद।`;
+  return t("reminderSpoken", { name: nameOf(c), shop: data.settings.shop_name, n: Math.round(bal) });
 }
 
 export function waLink(data, c, bal) {
@@ -271,10 +301,8 @@ export function Reminders({ data, rows, muted, markSent }) {
     <main className="px-4">
       <section className="rounded-3xl bg-[#e7f8ee] p-5">
         <div className="flex items-baseline justify-between">
-          <div className="text-sm font-semibold text-emerald-800">सबको WhatsApp अलर्ट</div>
-          <div className="text-sm font-bold text-emerald-800">
-            {doneCount}/{sendable.length} भेजे
-          </div>
+          <div className="text-sm font-semibold text-emerald-800">{t("remindAllTitle")}</div>
+          <div className="text-sm font-bold text-emerald-800">{t("sentN", { a: doneCount, b: sendable.length })}</div>
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-emerald-900/10">
           <div className="h-full rounded-full bg-[#25d366] transition-all" style={{ width: `${sendable.length ? (doneCount / sendable.length) * 100 : 0}%` }} />
@@ -291,19 +319,15 @@ export function Reminders({ data, rows, muted, markSent }) {
               <Icon name="wa" className="h-6 w-6" />
             </span>
             <span className="flex-1">
-              <span className="block text-xs font-bold opacity-70">
-                अगला ({doneCount + 1}/{sendable.length})
-              </span>
-              <span className="block text-lg leading-tight font-extrabold">
-                {next.c.display_name} को भेजो · {rs(next.bal)}
-              </span>
+              <span className="block text-xs font-bold opacity-70">{t("nextN", { a: doneCount + 1, b: sendable.length })}</span>
+              <span className="block text-lg leading-tight font-extrabold">{t("sendTo", { name: nameOf(next.c), amt: rs(next.bal) })}</span>
             </span>
             <Icon name="send" className="h-6 w-6" />
           </a>
         ) : (
-          <div className="mt-4 rounded-2xl bg-white/70 p-3 text-center font-bold text-emerald-800">✓ आज सबको भेज दिया</div>
+          <div className="mt-4 rounded-2xl bg-white/70 p-3 text-center font-bold text-emerald-800">{t("allSent")}</div>
         )}
-        <div className="mt-2 text-xs text-emerald-900/60">हर बार WhatsApp में मैसेज और UPI लिंक तैयार मिलेगा, बस Send दबाइए और वापस आइए।</div>
+        <div className="mt-2 text-xs text-emerald-900/60">{t("waHint")}</div>
       </section>
 
       <ul className="mt-3 space-y-2">
@@ -313,15 +337,15 @@ export function Reminders({ data, rows, muted, markSent }) {
             <li key={c.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm">
               <Avatar c={c} overdue={days > 30} />
               <div className="min-w-0 flex-1">
-                <div className="truncate font-bold">{c.display_name}</div>
+                <div className="truncate font-bold">{nameOf(c)}</div>
                 <div className={`tabular text-sm font-bold ${days > 30 ? "text-red-600" : "text-stone-600"}`}>
-                  {rs(bal)} {days > 30 && <span className="font-medium">· {days} दिन</span>}
+                  {rs(bal)} {days > 30 && <span className="font-medium">· {t("daysN", { n: days })}</span>}
                 </div>
               </div>
               <button
                 onClick={() => play(c, bal)}
                 className={`flex h-11 w-11 items-center justify-center rounded-xl ${playing === c.id ? "bg-ink text-white" : "bg-stone-100 text-stone-700"}`}
-                aria-label="वॉइस नोट सुनें"
+                aria-label={t("listenVoice")}
               >
                 <Icon name="play" className="h-4 w-4" fill />
               </button>
@@ -335,14 +359,14 @@ export function Reminders({ data, rows, muted, markSent }) {
                 >
                   {sent ? (
                     <>
-                      <Icon name="check" className="h-4 w-4" /> भेजा
+                      <Icon name="check" className="h-4 w-4" /> {t("sent")}
                     </>
                   ) : (
-                    "भेजो"
+                    t("send")
                   )}
                 </a>
               ) : (
-                <span className="text-xs text-stone-400">नंबर नहीं</span>
+                <span className="text-xs text-stone-400">{t("noNumberShort")}</span>
               )}
             </li>
           );
@@ -352,7 +376,6 @@ export function Reminders({ data, rows, muted, markSent }) {
   );
 }
 
-const WEEKDAYS = ["र", "सो", "मं", "बु", "गु", "शु", "श"];
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
 export function CalendarView({ data, setView }) {
@@ -363,6 +386,7 @@ export function CalendarView({ data, setView }) {
   const byDay = useMemo(() => {
     const m = {};
     for (const e of data.entries) {
+      if (e.opening) continue; // old-khata balances aren't sales from that day
       const k = dayKey(new Date(e.created_at));
       m[k] ??= { credit: 0, payment: 0, entries: [] };
       m[k][e.type] += e.amount;
@@ -383,29 +407,35 @@ export function CalendarView({ data, setView }) {
     const [y, mo, d] = selected.split("-").map(Number);
     return new Date(y, mo, d);
   })();
-  const name = (id) => data.customers.find((c) => c.id === id)?.display_name || "—";
+  const name = (id) => nameOf(data.customers.find((c) => c.id === id)) || "—";
 
   return (
     <main className="px-4">
       <section className="rounded-3xl bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between">
-          <button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-100" aria-label="पिछला महीना">
+          <button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-100" aria-label={t("prevMonth")}>
             <Icon name="back" />
           </button>
           <div className="text-center">
-            <div className="text-lg font-extrabold text-ink">{month.toLocaleDateString("hi-IN", { month: "long", year: "numeric" })}</div>
+            <div className="text-lg font-extrabold text-ink">{month.toLocaleDateString(locale(), { month: "long", year: "numeric" })}</div>
             <div className="text-xs font-semibold">
-              <span className="text-amber-700">उधार {rs(monthCredit)}</span> · <span className="text-emerald-700">जमा {rs(monthPay)}</span>
+              <span className="text-amber-700">
+                {t("credit")} {rs(monthCredit)}
+              </span>{" "}
+              ·{" "}
+              <span className="text-emerald-700">
+                {t("payment")} {rs(monthPay)}
+              </span>
             </div>
           </div>
-          <button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="flex h-10 w-10 rotate-180 items-center justify-center rounded-xl bg-stone-100" aria-label="अगला महीना">
+          <button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="flex h-10 w-10 rotate-180 items-center justify-center rounded-xl bg-stone-100" aria-label={t("nextMonth")}>
             <Icon name="back" />
           </button>
         </div>
 
         <div className="mt-3 grid grid-cols-7 gap-1 text-center text-xs font-bold text-stone-400">
-          {WEEKDAYS.map((w) => (
-            <div key={w}>{w}</div>
+          {t("weekdays").map((w, i) => (
+            <div key={i}>{w}</div>
           ))}
         </div>
         <div className="mt-1 grid grid-cols-7 gap-1">
@@ -432,23 +462,23 @@ export function CalendarView({ data, setView }) {
         </div>
         <div className="mt-2 flex justify-center gap-4 text-[11px] text-stone-500">
           <span className="flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-amber-400/70" /> उधार (जितना गहरा, उतना ज़्यादा)
+            <span className="h-2.5 w-2.5 rounded-sm bg-amber-400/70" /> {t("heatLegend")}
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" /> जमा
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" /> {t("payment")}
           </span>
         </div>
       </section>
 
       <section className="mt-3 rounded-3xl bg-white p-4 shadow-sm">
-        <div className="text-lg font-extrabold">{selDate.toLocaleDateString("hi-IN", { day: "numeric", month: "long", weekday: "long" })}</div>
+        <div className="text-lg font-extrabold">{selDate.toLocaleDateString(locale(), { day: "numeric", month: "long", weekday: "long" })}</div>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <div className="rounded-2xl bg-amber-50 px-3 py-2">
-            <div className="text-xs text-amber-800">उधार गया</div>
+            <div className="text-xs text-amber-800">{t("creditGone")}</div>
             <div className="tabular text-xl font-extrabold text-amber-700">{rs(sel?.credit || 0)}</div>
           </div>
           <div className="rounded-2xl bg-emerald-50 px-3 py-2">
-            <div className="text-xs text-emerald-800">जमा हुआ</div>
+            <div className="text-xs text-emerald-800">{t("paidIn")}</div>
             <div className="tabular text-xl font-extrabold text-emerald-700">{rs(sel?.payment || 0)}</div>
           </div>
         </div>
@@ -457,7 +487,7 @@ export function CalendarView({ data, setView }) {
             <li key={e.id}>
               <button onClick={() => setView({ name: "customer", id: e.customer_id })} className="flex w-full items-center gap-3 py-2 text-left">
                 <span className={`w-12 rounded-md py-0.5 text-center text-xs font-bold ${e.type === "credit" ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>
-                  {e.type === "credit" ? "उधार" : "जमा"}
+                  {e.type === "credit" ? t("credit") : t("payment")}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{name(e.customer_id)}</span>
@@ -467,37 +497,67 @@ export function CalendarView({ data, setView }) {
               </button>
             </li>
           ))}
-          {!sel && <li className="py-6 text-center text-stone-400">इस दिन कोई एंट्री नहीं</li>}
+          {!sel && <li className="py-6 text-center text-stone-400">{t("noEntriesDay")}</li>}
         </ul>
       </section>
     </main>
   );
 }
 
-export function Settings({ data, commit, onReset }) {
+export function Settings({ data, commit, onReset, setView }) {
   const s = data.settings;
+  const lang = s.lang || "hi";
   const set = (k) => (e) => commit({ ...data, settings: { ...s, [k]: e.target.value } });
   const cfg = getConfig();
   const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+  const L = LANGS[lang];
   const rowsInfo = [
-    ["आवाज़ पहचान (सुनना)", cfg.stt === "wispr" ? "Wispr Flow API" : cfg.stt === "sarvam" ? "Sarvam Saaras" : SR ? "Chrome (hi-IN)" : "❌ उपलब्ध नहीं — Chrome खोलें"],
-    ["बोलना", cfg.tts === "sarvam" ? "Sarvam Bulbul (हिंदी)" : hasHindiVoice() ? "ब्राउज़र हिंदी आवाज़" : "⚠️ हिंदी आवाज़ नहीं — Sarvam key डालें"],
-    ["समझना", cfg.parse === "claude" ? "Claude AI" : cfg.parse === "sarvam" ? "Sarvam AI" : "ऑन-डिवाइस पार्सर (बिना इंटरनेट)"],
+    [t("hearing"), cfg.stt === "wispr" ? "Wispr Flow API" : cfg.stt === "sarvam" ? `Sarvam Saaras · ${L.speech}` : SR ? `${t("browserSpeech")} · ${L.speech}` : t("noSpeech")],
+    [t("speaking"), cfg.tts === "sarvam" ? `Sarvam Bulbul · ${L.label}` : hasHindiVoice() ? t("browserVoice") : t("noVoice")],
+    [t("understanding"), cfg.parse === "claude" ? "Claude AI" : cfg.parse === "sarvam" ? "Sarvam AI → " + t("onDevice") : t("onDevice")],
+    ["Wispr Flow", t("wisprTitle")],
   ];
   return (
     <main className="space-y-4 px-4">
+      <div className="rounded-3xl bg-white p-4 shadow-sm">
+        <div className="text-sm font-semibold text-stone-500">{t("language")} · Language</div>
+        <div className="mt-2 grid grid-cols-4 gap-2" role="radiogroup" aria-label="Language">
+          {Object.entries(LANGS).map(([code, l]) => (
+            <button
+              key={code}
+              role="radio"
+              aria-checked={lang === code}
+              onClick={() => commit({ ...data, settings: { ...s, lang: code } })}
+              className={`rounded-2xl px-2 py-3 text-[17px] font-bold transition ${lang === code ? "bg-ink text-white shadow-md shadow-ink/25" : "bg-stone-100 text-stone-700"}`}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-2 text-xs text-stone-500">{t("languageHint")}</div>
+      </div>
       <div className="space-y-3 rounded-3xl bg-white p-4 shadow-sm">
         <label className="block">
-          <span className="text-sm font-semibold text-stone-500">दुकान का नाम</span>
+          <span className="text-sm font-semibold text-stone-500">{t("shopName")}</span>
           <input value={s.shop_name} onChange={set("shop_name")} className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-3 text-lg" />
         </label>
         <label className="block">
-          <span className="text-sm font-semibold text-stone-500">UPI ID (रिमाइंडर में जाएगा)</span>
+          <span className="text-sm font-semibold text-stone-500">{t("upiLabel")}</span>
           <input value={s.upi_id} onChange={set("upi_id")} className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-3 text-lg" />
         </label>
       </div>
+      <button onClick={() => setView({ name: "import" })} className="flex w-full items-center gap-3 rounded-3xl bg-white p-4 text-left shadow-sm">
+        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-100 text-amber-800">
+          <Icon name="book" />
+        </span>
+        <span className="flex-1">
+          <span className="block font-bold text-stone-900">{t("importTitle")}</span>
+          <span className="block text-sm text-stone-500">{t("importSub")}</span>
+        </span>
+        <span className="text-stone-400">›</span>
+      </button>
       <div className="rounded-3xl bg-white p-4 shadow-sm">
-        <div className="mb-2 text-sm font-semibold text-stone-500">आवाज़ सिस्टम</div>
+        <div className="mb-2 text-sm font-semibold text-stone-500">{t("voiceSystem")}</div>
         {rowsInfo.map(([k, v]) => (
           <div key={k} className="flex justify-between gap-3 border-b border-stone-100 py-2 last:border-0">
             <span className="text-stone-600">{k}</span>
@@ -506,20 +566,8 @@ export function Settings({ data, commit, onReset }) {
         ))}
       </div>
       <button onClick={onReset} className="w-full rounded-2xl bg-white py-3 font-bold text-red-600 shadow-sm">
-        डेमो डेटा रीसेट करें
+        {t("reset")}
       </button>
     </main>
   );
 }
-
-export const EXAMPLES = [
-  ["उधार", "शर्मा जी के बेटे को दो किलो चीनी, 95 रुपये उधार"],
-  ["जमा", "रमेश ने दो सौ दिए"],
-  ["हिसाब", "रमेश का कितना बाकी है?"],
-  ["आज का", "आज कितना उधार गया?"],
-  ["सुधार", "पचानवे नहीं, पचास"],
-  ["हटाना", "पिछला हटाओ"],
-  ["अलर्ट", "रमेश को व्हाट्सएप पर अलर्ट भेजो"],
-  ["सबको", "सबको व्हाट्सएप पर अलर्ट भेजो"],
-  ["कैलेंडर", "कैलेंडर दिखाओ"],
-];

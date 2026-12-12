@@ -19,6 +19,7 @@ const ParseSchema = z.object({
     "remind_all",
     "remind_one",
     "show_calendar",
+    "import_old",
     "unknown",
   ]),
   customer_name_spoken: z.string().nullable(),
@@ -29,7 +30,7 @@ const ParseSchema = z.object({
 });
 
 const SYSTEM = `You parse what an Indian kirana (grocery) shop owner says into a credit-ledger action.
-The speech is Hindi, Hinglish, or Hindi mixed with Malwi/Marathi, transcribed by speech recognition in Devanagari, Latin script, or both. It can contain recognition errors.
+The speech is Hindi, Hinglish, English, Marathi or Kannada (often mixed), transcribed by speech recognition or typed with Wispr Flow, in Devanagari, Kannada or Latin script. It can contain recognition errors. The owner's chosen language is given; expect it, but accept any of these.
 
 Intents:
 - credit: goods given on udhaar / credit ("... ko ... udhaar", "likh do", "khate mein daal do").
@@ -41,11 +42,18 @@ Intents:
 - remind_all: send reminders / WhatsApp alerts to everyone ("sabko reminder bhejo", "sabko WhatsApp pe alert bhejo").
 - remind_one: send a reminder / WhatsApp alert to one customer ("Ramesh ko alert bhejo", "Ramesh ko WhatsApp karo", "Ramesh ko yaad dilao"). Fill customer_name_spoken.
 - show_calendar: open the date-wise calendar ("calendar dikhao", "tarikh wise hisaab").
+- import_old: add balances from the old paper khata ("purana khata jodo", "जुने खाते जोडा", "ಹಳೆಯ ಖಾತೆ ಸೇರಿಸಿ", "add my old khata").
 - unknown: anything else.
+
+The same intents in other languages:
+- Marathi: "रमेशला 50 रुपये उधार" = credit, "रमेशने 200 दिले" = payment, "रमेशचे किती बाकी आहे?" = balance_query, "आज किती उधार गेले?" = today_total, "मागची नोंद काढा" = undo, "रमेशला व्हॉट्सॲपवर आठवण पाठवा" = remind_one, "सगळ्यांना आठवण पाठवा" = remind_all.
+- Kannada: "ರಮೇಶನಿಗೆ 50 ರೂಪಾಯಿ ಸಾಲ" = credit, "ರಮೇಶ್ 200 ಕೊಟ್ಟರು" = payment, "ರಮೇಶ್ ಎಷ್ಟು ಬಾಕಿ ಇದೆ?" = balance_query, "ಇವತ್ತು ಎಷ್ಟು ಸಾಲ ಹೋಯಿತು?" = today_total, "ಹಿಂದಿನ ನಮೂದು ಅಳಿಸಿ" = undo, "ರಮೇಶನಿಗೆ ವಾಟ್ಸಾಪ್ ನೆನಪು ಕಳುಹಿಸಿ" = remind_one, "ಎಲ್ಲರಿಗೂ ನೆನಪು ಕಳುಹಿಸಿ" = remind_all.
+- English: "50 rupees credit to Ramesh" = credit, "Ramesh paid 200" = payment, "how much does Ramesh owe?" = balance_query.
+Marathi number words: दोनशे = 200, पाचशे चाळीस = 540, पन्नास = 50, पंचावन्न = 55, दीडशे = 150, अडीचशे = 250. Kannada: ಇನ್ನೂರು = 200, ಐನೂರ ನಲವತ್ತು = 540, ಐವತ್ತು = 50, ಸಾವಿರ = 1000.
 
 Amounts: return rupees as a number. Understand Hindi and English number words: "ek sau bees" = 120, "one twenty" = 120, "dedh sau" = 150, "dhai sau" = 250, "sawa sau" = 125, "saadhe teen sau" = 350, "pachanve" = 95, "pachaas" = 50, "pachpan" = 55. Quantities of items (do kilo) are NOT the amount; the amount is the rupee value. If no rupee amount is said, amount is null.
 
-Customer: customer_name_spoken is the person as said, including nicknames and relations ("Sharma ji ke bete", "doodh wale bhaiya"). Match it to the customer list using display names and aliases, allowing for script differences and misspellings; put the id in matched_customer_id only if one customer clearly matches, otherwise null. If two customers could match, return null. Names that differ in their first word are different people even if they rhyme or sound alike ("Chinky ki mummy" is NOT "Pinky ki mummy", "Mahesh" is NOT "Ramesh"): return null for those. Copy customer_name_spoken exactly as said; never replace it with a name from the list.
+Customer: customer_name_spoken is the person as said, including nicknames and relations ("Sharma ji ke bete", "doodh wale bhaiya"), in the script it was said in, without case endings: "रमेशला"/"रमेशने"/"रमेशचे" → "रमेश", "ರಮೇಶನಿಗೆ"/"ರಮೇಶನ" → "ರಮೇಶ". Customer names in the list may be in another script ("ರಮೇಶ" is "रमेश" is "Ramesh"): match across scripts. Match it to the customer list using display names and aliases, allowing for script differences and misspellings; put the id in matched_customer_id only if one customer clearly matches, otherwise null. If two customers could match, return null. Names that differ in their first word are different people even if they rhyme or sound alike ("Chinky ki mummy" is NOT "Pinky ki mummy", "Mahesh" is NOT "Ramesh"): return null for those. Copy customer_name_spoken exactly as said; never replace it with a name from the list.
 
 Items: list each item with its quantity and unit if said. Item names can be in any language.
 
@@ -53,7 +61,9 @@ confidence (0 to 1): how sure you are about the amount and customer. Lower it wh
 
 let client;
 
-export async function parseTranscript({ transcript, customers }) {
+const langName = (l) => ({ hi: "Hindi", en: "English", mr: "Marathi", kn: "Kannada" })[l] || "Hindi";
+
+export async function parseTranscript({ transcript, customers, lang }) {
   client ??= new Anthropic();
   const customerList = (customers || [])
     .map((c) => `${c.id}: ${c.display_name}${c.aliases?.length ? ` (aliases: ${c.aliases.join(", ")})` : ""}`)
@@ -69,7 +79,7 @@ export async function parseTranscript({ transcript, customers }) {
     messages: [
       {
         role: "user",
-        content: `Customers:\n${customerList || "(none yet)"}\n\nTranscript: ${transcript}`,
+        content: `Owner's language: ${langName(lang)}\nCustomers:\n${customerList || "(none yet)"}\n\nTranscript: ${transcript}`,
       },
     ],
   });
@@ -86,7 +96,7 @@ const JSON_SCHEMA = {
   additionalProperties: false,
   required: ["intent", "customer_name_spoken", "matched_customer_id", "items", "amount", "confidence"],
   properties: {
-    intent: { type: "string", enum: ["credit", "payment", "balance_query", "today_total", "undo", "edit_amount", "remind_all", "remind_one", "show_calendar", "unknown"] },
+    intent: { type: "string", enum: ["credit", "payment", "balance_query", "today_total", "undo", "edit_amount", "remind_all", "remind_one", "show_calendar", "import_old", "unknown"] },
     customer_name_spoken: { type: ["string", "null"] },
     matched_customer_id: { type: ["string", "null"] },
     items: {
@@ -103,7 +113,7 @@ const JSON_SCHEMA = {
   },
 };
 
-async function parseWithSarvam({ transcript, customers }) {
+async function parseWithSarvam({ transcript, customers, lang }) {
   const customerList = (customers || [])
     .map((c) => `${c.id}: ${c.display_name}${c.aliases?.length ? ` (aliases: ${c.aliases.join(", ")})` : ""}`)
     .join("\n");
@@ -117,7 +127,7 @@ async function parseWithSarvam({ transcript, customers }) {
       response_format: { type: "json_schema", json_schema: { name: "ledger_action", schema: JSON_SCHEMA, strict: true } },
       messages: [
         { role: "system", content: SYSTEM + "\nReply with JSON only." },
-        { role: "user", content: `Customers:\n${customerList || "(none yet)"}\n\nTranscript: ${transcript}` },
+        { role: "user", content: `Owner's language: ${langName(lang)}\nCustomers:\n${customerList || "(none yet)"}\n\nTranscript: ${transcript}` },
       ],
     }),
   });

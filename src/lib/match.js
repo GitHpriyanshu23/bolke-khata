@@ -1,4 +1,5 @@
 import Fuse from "fuse.js";
+import { toDevanagari } from "./script.js";
 
 const norm = (s) =>
   (s || "")
@@ -15,9 +16,11 @@ const DEV = {
   अ: "a", आ: "aa", इ: "i", ई: "ee", उ: "u", ऊ: "oo", ए: "e", ऐ: "ai", ओ: "o", औ: "au", ऋ: "ri",
   "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ृ": "ri",
   "ं": "n", "ँ": "n", "ः": "h", "्": "", "़": "",
+  ऎ: "e", ऒ: "o", ऑ: "o", ऍ: "e", "ॆ": "e", "ॊ": "o", "ॉ": "o", "ॅ": "e",
 };
 export function soundKey(str) {
-  const latin = [...(str || "")].map((ch) => DEV[ch] ?? ch).join("");
+  // Kannada is moved to Devanagari first, so "ರಮೇಶ್", "रमेश" and "Ramesh" share one key.
+  const latin = [...toDevanagari(str || "")].map((ch) => DEV[ch] ?? ch).join("");
   return latin
     .toLowerCase()
     .replace(/[^a-z\s]/g, " ")
@@ -76,7 +79,7 @@ export function matchCustomer(customers, spoken, llmId) {
     threshold: 0.45,
     ignoreLocation: true,
   });
-  const res = fuse.search(spoken.trim());
+  const res = fuse.search(toDevanagari(spoken).trim());
   if (!res.length) return { match: null, candidates: [], sure: false };
   const [a, b] = res;
   // Ambiguous if a second result is nearly as good (e.g. two "Sharma ji").

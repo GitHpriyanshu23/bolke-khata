@@ -775,9 +775,8 @@ function SnipImport({ found, add }) {
           </div>
         ))}
       </div>
-      <div className="flex justify-center text-3xl text-saffron sm:flex-col">
-        <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-stone-500 shadow-sm">Sarvam Vision</span>
-        <span className="mx-2 sm:mx-0 sm:mt-2 sm:text-center">→</span>
+      <div className="flex justify-center text-3xl text-saffron">
+        <span className="rotate-90 sm:rotate-0">→</span>
       </div>
       <div className="rounded-3xl bg-white p-3 shadow-xl shadow-stone-900/10 ring-1 ring-stone-100">
         <div className="px-2 pt-1 pb-2 text-xs font-bold text-stone-500">{found}</div>

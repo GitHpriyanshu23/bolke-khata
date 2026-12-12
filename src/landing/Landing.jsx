@@ -199,21 +199,38 @@ function Kicker({ lang, n, children, light }) {
   );
 }
 
+// The hackathon badge, as on the SCALER × Wispr Flow event page; links there.
 function BharatBadge({ className = "" }) {
   return (
-    <div className={`inline-flex items-center gap-2 rounded-full border border-stone-300 bg-white py-1 pr-3.5 pl-1 text-[13px] font-semibold text-stone-700 shadow-sm ${className}`}>
-      <span className="flex h-6 items-center gap-1 rounded-full bg-stone-900 px-2.5 text-[11px] font-bold text-white">
-        <span className="flex h-2.5 w-3.5 flex-col overflow-hidden rounded-[2px]" aria-hidden>
-          <span className="flex-1 bg-[#ff9933]" />
-          <span className="flex-1 bg-white" />
-          <span className="flex-1 bg-[#138808]" />
-        </span>
-        Built for Bharat
+    <a
+      href="https://hackos.scaler.com/wispr/"
+      target="_blank"
+      rel="noreferrer"
+      aria-label="Built for Bharat: SCALER × Wispr Flow hackathon"
+      className={`inline-flex items-center gap-3 rounded-full border border-stone-200 bg-white py-1.5 pr-4 pl-1.5 text-stone-900 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${className}`}
+    >
+      <span className="rounded-full bg-[#151515] px-4 py-1.5 text-[15px] font-semibold whitespace-nowrap text-white">Built for Bharat</span>
+      <span className="flex items-center gap-1.5">
+        <span className="font-[Arial,Helvetica,sans-serif] text-[19px] leading-none font-black tracking-[0.01em]">SCALER</span>
+        <ScalerMark />
       </span>
-      SCALER × Wispr Flow
-    </div>
+      <span className="text-sm text-stone-400">×</span>
+      <span className="flex items-center gap-2">
+        <WisprGlyph className="h-6 w-6" />
+        <span className="text-[16px] font-semibold whitespace-nowrap">Wispr Flow</span>
+      </span>
+    </a>
   );
 }
+
+// Scaler's blue cube mark.
+const ScalerMark = () => (
+  <svg viewBox="0 0 20 20" className="h-[17px] w-[17px]" aria-hidden>
+    <path d="M7 2h11v11h-4V6H7z" fill="#1c49e0" />
+    <path d="M2 7h11v11H2z" fill="none" stroke="#1c49e0" strokeWidth="2.4" />
+    <path d="M2 18l5-5" stroke="#1c49e0" strokeWidth="2.4" />
+  </svg>
+);
 
 function Marquee({ items, reverse }) {
   const row = items.map(([tag, text], k) => (

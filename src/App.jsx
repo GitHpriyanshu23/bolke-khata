@@ -88,12 +88,17 @@ export default function App() {
       choiceResolver.current = finish;
       choiceMatch.current = matchVoice; // an answer dictated into the Wispr box counts too
       setChoice({ prompt, options });
-      if (listenMs && voiceMode.current && canHear()) {
+      // The mic opens for the answer whichever way the command came in (mic, typing or
+      // Wispr). Silence only counts as "timeout" for spoken commands; otherwise the
+      // buttons simply stay up until tapped.
+      const spoken = voiceMode.current;
+      if (listenMs && canHear()) {
+        setPhase("confirm"); // shows the "say yes or no" hint and the pulsing mic
         hear(listenMs).then(({ text, error }) => {
           if (done || error) return; // mic problem: wait for a tap
           const v = text ? matchVoice?.(text) : undefined;
           if (v !== undefined) finish(v);
-          else if (!text) finish("timeout");
+          else if (!text && spoken) finish("timeout");
         });
       }
     });
@@ -328,14 +333,12 @@ export default function App() {
       return null;
     }
     await say(t("newCustomerQ", { spoken }));
-    const v = await waitChoice(
-      t("addNewTitle", { spoken }),
-      [
-        { label: t("yesAdd"), value: "yes", tone: "green" },
-        { label: t("no"), value: "no", tone: "ghost" },
-      ],
-      { listenMs: 5000, matchVoice: (x) => (isNo(x) ? "no" : isYes(x) ? "yes" : undefined) },
-    );
+    const addOptions = [
+      { label: t("yesAdd"), value: "yes", tone: "green" },
+      { label: t("no"), value: "no", tone: "ghost" },
+    ];
+    let v = await waitChoice(t("addNewTitle", { spoken }), addOptions, { listenMs: 6000, matchVoice: (x) => (isNo(x) ? "no" : isYes(x) ? "yes" : undefined) });
+    if (v === "timeout") v = await waitChoice(t("addNewTitle", { spoken }), addOptions); // no answer heard: wait for a tap
     if (v !== "yes") {
       await say(t("cancelled"));
       return null;
@@ -467,14 +470,12 @@ export default function App() {
     if (!last) return say(t("noEntries"));
     const c = d.customers.find((x) => x.id === last.customer_id);
     await say(t("undoQ", { name: nm(c), n: last.amount }));
-    const v = await waitChoice(
-      t("deleteQ", { name: nm(c), amt: rs(last.amount) }),
-      [
-        { label: t("yesDelete"), value: "yes", tone: "red" },
-        { label: t("no"), value: "no", tone: "ghost" },
-      ],
-      { listenMs: 5000, matchVoice: (x) => (isNo(x) ? "no" : isYes(x) ? "yes" : undefined) },
-    );
+    const delOptions = [
+      { label: t("yesDelete"), value: "yes", tone: "red" },
+      { label: t("no"), value: "no", tone: "ghost" },
+    ];
+    let v = await waitChoice(t("deleteQ", { name: nm(c), amt: rs(last.amount) }), delOptions, { listenMs: 6000, matchVoice: (x) => (isNo(x) ? "no" : isYes(x) ? "yes" : undefined) });
+    if (v === "timeout") v = await waitChoice(t("deleteQ", { name: nm(c), amt: rs(last.amount) }), delOptions);
     if (v !== "yes") return say(t("notDeleted"));
     removeEntry(last.id);
     setToast(null);

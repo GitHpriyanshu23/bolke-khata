@@ -207,17 +207,17 @@ function BharatBadge({ className = "" }) {
       target="_blank"
       rel="noreferrer"
       aria-label="Built for Bharat: SCALER × Wispr Flow hackathon"
-      className={`inline-flex items-center gap-3 rounded-full border border-stone-200 bg-white py-1.5 pr-4 pl-1.5 text-stone-900 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${className}`}
+      className={`inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white py-1 pr-3 pl-1 text-stone-900 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${className}`}
     >
-      <span className="rounded-full bg-[#151515] px-4 py-1.5 text-[15px] font-semibold whitespace-nowrap text-white">Built for Bharat</span>
-      <span className="flex items-center gap-1.5">
-        <span className="font-[Arial,Helvetica,sans-serif] text-[19px] leading-none font-black tracking-[0.01em]">SCALER</span>
+      <span className="rounded-full bg-[#151515] px-2.5 py-1 text-[11.5px] font-semibold whitespace-nowrap text-white">Built for Bharat</span>
+      <span className="flex items-center gap-1">
+        <span className="font-[Arial,Helvetica,sans-serif] text-[13.5px] leading-none font-black tracking-[0.01em]">SCALER</span>
         <ScalerMark />
       </span>
-      <span className="text-sm text-stone-400">×</span>
-      <span className="flex items-center gap-2">
-        <WisprGlyph className="h-6 w-6" />
-        <span className="text-[16px] font-semibold whitespace-nowrap">Wispr Flow</span>
+      <span className="text-[11px] text-stone-400">×</span>
+      <span className="flex items-center gap-1.5">
+        <WisprGlyph className="h-[18px] w-[18px]" />
+        <span className="text-[12.5px] font-semibold whitespace-nowrap">Wispr Flow</span>
       </span>
     </a>
   );
@@ -225,7 +225,7 @@ function BharatBadge({ className = "" }) {
 
 // Scaler's blue cube mark.
 const ScalerMark = () => (
-  <svg viewBox="0 0 20 20" className="h-[17px] w-[17px]" aria-hidden>
+  <svg viewBox="0 0 20 20" className="h-[12px] w-[12px]" aria-hidden>
     <path d="M7 2h11v11h-4V6H7z" fill="#1c49e0" />
     <path d="M2 7h11v11H2z" fill="none" stroke="#1c49e0" strokeWidth="2.4" />
     <path d="M2 18l5-5" stroke="#1c49e0" strokeWidth="2.4" />

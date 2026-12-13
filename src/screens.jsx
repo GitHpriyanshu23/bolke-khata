@@ -3,7 +3,7 @@ import { LogoMark } from "./Logo.jsx";
 import { balanceOf, lastPaymentDays } from "./lib/store";
 import { speak, getConfig, hasHindiVoice } from "./lib/voice";
 import { t, nameOf, locale, LANGS, inScript } from "./lib/i18n.js";
-import { reminderLines, monthItems } from "./lib/report.js";
+import { reminderTable, monthItems } from "./lib/report.js";
 
 export const rs = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 export const itemText = (i) => [i.qty, i.unit, i.name].filter(Boolean).join(" ") + (i.price != null ? ` ${rs(i.price)}` : "");
@@ -269,24 +269,33 @@ export function CustomerView({ data, id, markSent, commit }) {
 }
 
 // Itemised statement since the balance was last cleared: date, items with prices, payments.
+// Short pay link: our own https page that opens the customer's UPI app. A raw upi:// link is
+// long and often not tappable in WhatsApp; https links always are.
+export function payLink(data, c, bal) {
+  const latin = [c.display_name, ...(c.aliases || [])].find((x) => /^[\x20-\x7e]+$/.test(x || ""));
+  const who = (latin || "").replace(/\b\w/g, (ch) => ch.toUpperCase()).slice(0, 30);
+  const local = /^(localhost|127\.|\[::1\])/.test(window.location.hostname);
+  const q = new URLSearchParams({ u: data.settings.upi_id, a: String(Math.round(bal)), ...(who ? { n: who } : {}) });
+  return `${window.location.origin}${local ? "/api/pay" : "/pay"}?${q.toString().replace(/%40/g, "@")}`;
+}
+
+// Itemised statement since the balance was last cleared, as a table.
 export function reminderText(data, c, bal) {
   const { shop_name, upi_id } = data.settings;
   const fmt = {
-    date: (ts) => new Date(ts).toLocaleDateString(locale(), { day: "numeric", month: "short" }),
     rs,
     paid: t("paidLine"),
     opening: t("openingItem"),
     carried: t("carried"),
     credit: t("credit"),
+    colDate: t("colDate"),
+    colAmt: t("colAmt"),
+    colItems: t("colItems"),
+    totalCredit: t("totalCredit"),
+    totalPaid: t("totalPaid"),
   };
-  const { lines } = reminderLines(data.entries, c.id, fmt);
-  // tn = the note the shop sees next to the money in its UPI app: "Bolke Khata - Ramesh".
-  // English letters where we have them, since some UPI apps garble Hindi in notes.
-  const latin = [c.display_name, ...(c.aliases || [])].find((x) => /^[\x20-\x7e]+$/.test(x || ""));
-  const who = (latin || c.name_hi || c.display_name || "").replace(/\b\w/g, (ch) => ch.toUpperCase());
-  const note = `Bolke Khata - ${who}`.slice(0, 50);
-  const upi = `upi://pay?pa=${encodeURIComponent(upi_id)}&pn=${encodeURIComponent(shop_name)}&am=${bal}&cu=INR&tn=${encodeURIComponent(note)}`;
-  return t("reminderText", { name: nameOf(c), shop: inScript(shop_name), amt: rs(bal), lines, upi: upi_id, link: upi });
+  const { table } = reminderTable(data.entries, c.id, fmt);
+  return t("reminderText", { name: nameOf(c), shop: inScript(shop_name), amt: rs(bal), lines: table, upi: upi_id, link: payLink(data, c, bal) });
 }
 
 export function reminderSpoken(data, c, bal) {

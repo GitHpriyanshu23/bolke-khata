@@ -34,37 +34,70 @@ export function outstanding(entries, customerId) {
   return { rows, total: Math.max(0, bal) };
 }
 
-// WhatsApp lines, e.g. "11 Dec · 1 किलो दाल ₹120, 1 मैगी ₹15 = ₹135".
-// `fmt` gives { date(ts), rs(n), paid, opening, carried, more(n) } in the owner's language.
-export function reminderLines(entries, customerId, fmt, max = 12) {
+// WhatsApp statement as a monospace table (WhatsApp shows ```text``` in a fixed-width font).
+// Columns: date (dd/mm) · amount (right-aligned) · items. The date and amount are plain digits,
+// so they line up on every phone; the items go last because Hindi/Kannada letters don't
+// have a fixed width even in a monospace font.
+//   06/11    ₹20  2 पैकेट Parle-G
+//   13/12   ₹120  1 किलो दाल
+//            ₹15  1 मैगी
+//   24/11  −₹200  जमा
+// `fmt` gives { rs(n), paid, opening, carried, credit, colDate, colAmt, colItems, totalCredit, totalPaid } in the owner's language.
+const graphemes = (s) => (typeof Intl !== "undefined" && Intl.Segmenter ? [...new Intl.Segmenter().segment(s)].length : [...s].length);
+const padStart = (s, n) => " ".repeat(Math.max(0, n - graphemes(s))) + s;
+const padEnd = (s, n) => s + " ".repeat(Math.max(0, n - graphemes(s)));
+const cut = (s, n) => (graphemes(s) > n ? [...new Intl.Segmenter().segment(s)].slice(0, n - 1).map((x) => x.segment).join("") + "…" : s);
+const ddmm = (ts) => {
+  const d = new Date(ts);
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+
+export function reminderTable(entries, customerId, fmt, max = 12) {
   const { rows, total } = outstanding(entries, customerId);
-  if (!rows.length) return { lines: "", total };
+  if (!rows.length) return { table: "", total };
   let shown = rows;
   let carried = 0;
   if (rows.length > max) {
-    const hidden = rows.slice(0, rows.length - max);
-    carried = hidden.reduce((s, e) => s + (e.type === "credit" ? e.amount : -e.amount), 0);
+    carried = rows.slice(0, rows.length - max).reduce((s, e) => s + (e.type === "credit" ? e.amount : -e.amount), 0);
     shown = rows.slice(-max);
   }
-  const lines = [];
-  if (carried > 0) lines.push(`${fmt.carried}: ${fmt.rs(carried)}`);
+  const lines = []; // [date, amount, text]
+  let credit = carried > 0 ? carried : 0;
+  let paid = 0;
+  if (carried > 0) lines.push(["", fmt.rs(carried), fmt.carried]);
   for (const e of shown) {
-    const d = fmt.date(e.created_at);
+    const d = ddmm(e.created_at);
     if (e.type === "payment") {
-      lines.push(`${d} · ${fmt.paid} −${fmt.rs(e.amount)}`);
+      paid += e.amount;
+      lines.push([d, "−" + fmt.rs(e.amount), fmt.paid]);
       continue;
     }
-    if (e.opening) {
-      lines.push(`${d} · ${fmt.opening} ${fmt.rs(e.amount)}`);
+    credit += e.amount;
+    const items = e.opening ? [] : e.items || [];
+    if (!items.length) {
+      lines.push([d, fmt.rs(e.amount), e.opening ? fmt.opening : fmt.credit]);
       continue;
     }
-    const items = (e.items || []).map((i) => {
-      const v = i.price != null ? ` ${fmt.rs(Number(i.price))}` : "";
-      return itemLabel(i) + v;
-    });
-    lines.push(items.length ? `${d} · ${items.join(", ")} = ${fmt.rs(e.amount)}` : `${d} · ${fmt.credit} ${fmt.rs(e.amount)}`);
+    const priced = items.filter((i) => i.price != null);
+    const rest = items.filter((i) => i.price == null);
+    const out = priced.map((i) => [fmt.rs(Number(i.price)), itemLabel(i)]);
+    const left = e.amount - priced.reduce((a, i) => a + Number(i.price), 0);
+    if (rest.length) out.push([left > 0 || !priced.length ? fmt.rs(priced.length ? left : e.amount) : "", rest.map(itemLabel).join(", ")]);
+    out.forEach(([amt, text], k) => lines.push([k === 0 ? d : "", amt, text]));
   }
-  return { lines: lines.join("\n"), total };
+  const aw = Math.max(graphemes(fmt.colAmt), ...lines.map((l) => graphemes(l[1])), graphemes(fmt.rs(credit)) + 1);
+  const row = (d, a, x) => `${padEnd(d, 5)} ${padStart(a, aw)}  ${cut(x, 22)}`.trimEnd();
+  const width = 5 + 1 + aw + 2 + 14;
+  const rule = "─".repeat(width);
+  const table = [
+    row(fmt.colDate, fmt.colAmt, fmt.colItems),
+    rule,
+    ...lines.map((l) => row(...l)),
+    rule,
+    row("", fmt.rs(credit), fmt.totalCredit),
+    ...(paid ? [row("", "−" + fmt.rs(paid), fmt.totalPaid)] : []),
+  ].join("\n");
+  return { table: "```\n" + table + "\n```", total };
 }
 
 // Everything that went out on credit in one month, grouped by item (names that sound the

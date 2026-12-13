@@ -56,6 +56,44 @@ export function isSureMatch(c, spoken) {
   return Boolean(k) && (keys.includes(k) || (kfw.length >= 2 && keys.some((v) => v.split(" ")[0] === kfw)));
 }
 
+// Words that describe a person but aren't their name: "बाजू वाले शुक्ला जी" and
+// "गली वाले शर्मा जी" share "वाले" and "जी", which says nothing about who they are.
+const FILLER = new Set(
+  ("जी ji jee वाले वाला वाली wale wala wali vale vala के की का ke ki ka भाई bhai भैया bhaiya bhaiyya दीदी didi " +
+    "आंटी aunty anty auntie अंकल uncle बेटे बेटा बेटी beta bete beti मम्मी mummy mummi मां माँ maa पापा papa सर sir " +
+    "मैडम madam साहब sahab saab भाभी bhabhi बहन behen ताई tai काका kaka मामा mama चाचा chacha सेठ seth " +
+    "ಅವರು ಅಣ್ಣ ಅಕ್ಕ ಸರ್ ಮೇಡಂ ಆಂಟಿ अण्णा ताई दादा dada").split(" "),
+);
+const coreKeys = (str) =>
+  norm(str)
+    .split(" ")
+    .filter((w) => w && !FILLER.has(w) && !FILLER.has(toDevanagari(w)))
+    .map(soundKey)
+    .filter(Boolean);
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+// Does any real name word sound like one of the customer's? "चिंकी" ≈ "पिंकी" yes,
+// "शुक्ला" vs "शर्मा" no. With no name words at all ("भैया जी"), anything may match.
+// Different describing words mean different people: "कोने वाले शुक्ला जी" is not
+// "बाजू वाले शुक्ला जी", even though both are Shukla ji.
+const close = (a, b) => a === b || (lev(a, b) <= 1 && Math.max(a.length, b.length) >= 3);
+function namesAlike(spoken, c) {
+  const sk = coreKeys(spoken);
+  if (!sk.length) return true;
+  return variants(c).some((v) => {
+    const ck = coreKeys(v);
+    if (!sk.some((a) => ck.some((b) => close(a, b)))) return false;
+    const extraSpoken = sk.some((a) => !ck.some((b) => close(a, b)));
+    const extraTheirs = ck.some((b) => !sk.some((a) => close(a, b)));
+    return !(extraSpoken && extraTheirs);
+  });
+}
+
 // Returns { match, candidates, sure }.
 export function matchCustomer(customers, spoken, llmId) {
   if (llmId) {
@@ -73,13 +111,26 @@ export function matchCustomer(customers, spoken, llmId) {
     if (hits.length > 1) return { match: null, candidates: hits.slice(0, 3), sure: false };
   }
 
+  // Same name word, any script or spelling: "Shukla ji" finds both "बाजू वाले शुक्ला जी"
+  // and "कोने वाले शुक्ला जी" (two of them → ask which).
+  const sk = coreKeys(spoken);
+  if (sk.length) {
+    const named = customers.filter((c) => {
+      const ck = variants(c).flatMap(coreKeys);
+      return sk.every((k) => ck.includes(k));
+    });
+    if (named.length === 1) return { match: named[0], candidates: named, sure: isSureMatch(named[0], spoken) || sk.length === coreKeys(named[0].display_name).length };
+    if (named.length > 1) return { match: null, candidates: named.slice(0, 3), sure: false };
+  }
+
   const fuse = new Fuse(customers, {
     keys: ["display_name", "name_hi", "aliases"],
     includeScore: true,
     threshold: 0.45,
     ignoreLocation: true,
   });
-  const res = fuse.search(toDevanagari(spoken).trim());
+  // Fuzzy hits that only share filler words ("वाले", "जी") are a new person, not a look-alike.
+  const res = fuse.search(toDevanagari(spoken).trim()).filter((r) => namesAlike(spoken, r.item));
   if (!res.length) return { match: null, candidates: [], sure: false };
   const [a, b] = res;
   // Ambiguous if a second result is nearly as good (e.g. two "Sharma ji").

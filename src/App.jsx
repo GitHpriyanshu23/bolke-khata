@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { load, save, resetDemo, balanceOf, lastPaymentDays, usualAmount, todaysEntries, newId } from "./lib/store";
-import { parseAmounts, confusableAlternatives, isYes, isNo, isNew, nameCorrection, baseName, parseItems, isSkip } from "./lib/localParser";
+import { parseAmounts, confusableAlternatives, isYes, isNo, isNew, nameCorrection, baseName, parseItems, isSkip, localParse } from "./lib/localParser";
 import { monthItems } from "./lib/report.js";
 import { matchCustomer, isSureMatch } from "./lib/match";
 import { listen, stopListening, speak, stopSpeaking, ting, canHear, micErrorMessage, configReady, unlockAudio } from "./lib/voice";
@@ -207,6 +207,14 @@ export default function App() {
     const d = dataRef.current;
     const p = await parse(text, d.customers);
     p.customer_name_spoken = baseName(p.customer_name_spoken);
+    // The AI sometimes drops describing words ("बाजू वाले शुक्ला जी" → "शुक्ला जी"), which
+    // tell two Shuklas apart. If the on-device reading has the same name with more words, use it.
+    const local = baseName(localParse(text).customer_name_spoken);
+    const ai = p.customer_name_spoken;
+    if (ai && local && local !== ai && local.includes(ai) && local.split(/\s+/).length > ai.split(/\s+/).length) {
+      p.customer_name_spoken = local;
+      if (p.matched_customer_id) p.matched_customer_id = null; // re-match on the full name
+    }
     setPhase("speaking");
 
     switch (p.intent) {
@@ -326,9 +334,15 @@ export default function App() {
       await say(t("whichOne", { name: short }));
       const v = await waitChoice(
         t("whichOne", { name: short }),
-        [...candidates.map((c) => ({ label: nm(c), value: c.id, sub: t("dueSub", { amt: rs(balanceOf(d.entries, c.id)) }) })), { label: t("cancel"), value: null, tone: "ghost" }],
-        { listenMs: 5000, matchVoice: (x) => matchCustomer(candidates, x).match?.id },
+        [
+          ...candidates.map((c) => ({ label: nm(c), value: c.id, sub: t("dueSub", { amt: rs(balanceOf(d.entries, c.id)) }) })),
+          // Maybe a third person with the same surname ("मंदिर वाले शुक्ला जी").
+          ...(allowNew && spoken ? [{ label: t("newPrefix", { spoken }), value: "new", tone: "green" }] : []),
+          { label: t("cancel"), value: null, tone: "ghost" },
+        ],
+        { listenMs: 5000, matchVoice: (x) => (allowNew && isNew(x) ? "new" : matchCustomer(candidates, x).match?.id) },
       );
+      if (v === "new") return createCustomer(spoken);
       return v && v !== "timeout" ? d.customers.find((c) => c.id === v) : null;
     }
 

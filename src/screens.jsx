@@ -27,6 +27,7 @@ const P = {
   camera: "M4 8h3l2-3h6l2 3h3v11H4V8Zm8 9a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
   contact: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0",
   chart: "M4 20V10m6 10V4m6 16v-7m4 7H2",
+  gallery: "M4 5h16v14H4V5Zm0 10 4-4 4 4 3-3 5 5M15 9.5h.01",
 };
 export function Icon({ name, className = "h-5 w-5", fill = false }) {
   return (

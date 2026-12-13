@@ -52,6 +52,7 @@ export function ImportView({ data, commit, setView, say }) {
   const [ocr, setOcr] = useState("");
   const [error, setError] = useState("");
   const fileRef = useRef(null);
+  const galleryRef = useRef(null);
 
   const addRows = (found, line) =>
     setRows((list) => [...list, ...found.map((r) => ({ id: newId("r"), name: r.name, amount: r.amount, line: line || r.name }))]);
@@ -188,10 +189,17 @@ export function ImportView({ data, commit, setView, say }) {
       ) : (
         <section className="mt-3 rounded-3xl bg-white p-5 shadow-sm">
           <p className="text-sm leading-relaxed text-stone-600">{t("importPhotoHint")}</p>
+          {/* Two inputs: "capture" opens the camera straight away; without it the phone shows its gallery / files. */}
           <input ref={fileRef} type="file" accept="image/*" capture="environment" onChange={onPhoto} className="hidden" />
-          <button onClick={() => fileRef.current?.click()} disabled={busy} className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-ink py-4 text-lg font-extrabold text-white disabled:opacity-60">
-            <Icon name="camera" className="h-6 w-6" /> {t("takePhoto")}
-          </button>
+          <input ref={galleryRef} type="file" accept="image/*" onChange={onPhoto} className="hidden" />
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button onClick={() => fileRef.current?.click()} disabled={busy} className="flex flex-col items-center justify-center gap-1 rounded-2xl bg-ink py-4 text-base font-extrabold text-white disabled:opacity-60">
+              <Icon name="camera" className="h-6 w-6" /> {t("useCamera")}
+            </button>
+            <button onClick={() => galleryRef.current?.click()} disabled={busy} className="flex flex-col items-center justify-center gap-1 rounded-2xl bg-white py-4 text-base font-extrabold text-ink ring-2 ring-ink disabled:opacity-60">
+              <Icon name="gallery" className="h-6 w-6" /> {t("uploadPhoto")}
+            </button>
+          </div>
           {photo && (
             <div className="relative mt-4 overflow-hidden rounded-2xl ring-1 ring-stone-200">
               <img src={photo} alt="" className="max-h-72 w-full object-cover" />

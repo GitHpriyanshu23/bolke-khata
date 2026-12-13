@@ -3,9 +3,10 @@ import { LogoMark } from "./Logo.jsx";
 import { balanceOf, lastPaymentDays } from "./lib/store";
 import { speak, getConfig, hasHindiVoice } from "./lib/voice";
 import { t, nameOf, locale, LANGS, inScript } from "./lib/i18n.js";
+import { reminderLines, monthItems } from "./lib/report.js";
 
 export const rs = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
-export const itemText = (i) => [i.qty, i.unit, i.name].filter(Boolean).join(" ");
+export const itemText = (i) => [i.qty, i.unit, i.name].filter(Boolean).join(" ") + (i.price != null ? ` ${rs(i.price)}` : "");
 
 // ---------- icons ----------
 const P = {
@@ -25,6 +26,7 @@ const P = {
   book: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm0 13a3 3 0 0 1 3-3h11M9 8h6",
   camera: "M4 8h3l2-3h6l2 3h3v11H4V8Zm8 9a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
   contact: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0",
+  chart: "M4 20V10m6 10V4m6 16v-7m4 7H2",
 };
 export function Icon({ name, className = "h-5 w-5", fill = false }) {
   return (
@@ -126,7 +128,10 @@ export function Home({ data, stats, rows, setView }) {
             {label}
           </button>
         ))}
-        <button onClick={() => setView({ name: "import" })} className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-ink shadow-sm">
+        <button onClick={() => setView({ name: "items" })} className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-ink shadow-sm">
+          <Icon name="chart" className="h-4 w-4" /> {t("itemsReport")}
+        </button>
+        <button onClick={() => setView({ name: "import" })} className="flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-ink shadow-sm">
           <Icon name="book" className="h-4 w-4" /> {t("openImport")}
         </button>
       </div>
@@ -262,14 +267,20 @@ export function CustomerView({ data, id, markSent, commit }) {
   );
 }
 
+// Itemised statement since the balance was last cleared: date, items with prices, payments.
 export function reminderText(data, c, bal) {
   const { shop_name, upi_id } = data.settings;
-  const recent = data.entries
-    .filter((e) => e.customer_id === c.id && e.type === "credit")
-    .slice(-3)
-    .flatMap((e) => (e.items?.length ? e.items.map((i) => i.name) : [rs(e.amount)]));
+  const fmt = {
+    date: (ts) => new Date(ts).toLocaleDateString(locale(), { day: "numeric", month: "short" }),
+    rs,
+    paid: t("paidLine"),
+    opening: t("openingItem"),
+    carried: t("carried"),
+    credit: t("credit"),
+  };
+  const { lines } = reminderLines(data.entries, c.id, fmt);
   const upi = `upi://pay?pa=${encodeURIComponent(upi_id)}&pn=${encodeURIComponent(shop_name)}&am=${bal}&cu=INR`;
-  return t("reminderText", { name: nameOf(c), shop: shop_name, amt: rs(bal), items: recent.join(", "), upi: upi_id, link: upi });
+  return t("reminderText", { name: nameOf(c), shop: inScript(shop_name), amt: rs(bal), lines, upi: upi_id, link: upi });
 }
 
 export function reminderSpoken(data, c, bal) {
@@ -568,6 +579,86 @@ export function Settings({ data, commit, onReset, setView }) {
       <button onClick={onReset} className="w-full rounded-2xl bg-white py-3 font-bold text-red-600 shadow-sm">
         {t("reset")}
       </button>
+    </main>
+  );
+}
+
+// ---------- items report: what went out on credit this month ----------
+export function ItemsReport({ data }) {
+  const today = new Date();
+  const [month, setMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
+  const r = useMemo(() => monthItems(data, month.getFullYear(), month.getMonth()), [data, month]);
+  const max = Math.max(1, ...r.items.map((i) => i.times));
+  return (
+    <main className="px-4">
+      <section className="rounded-3xl bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between">
+          <button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-100" aria-label={t("prevMonth")}>
+            <Icon name="back" />
+          </button>
+          <div className="text-center">
+            <div className="text-xs font-bold tracking-wide text-stone-400 uppercase">{t("itemsReport")}</div>
+            <div className="text-lg font-extrabold text-ink">{month.toLocaleDateString(locale(), { month: "long", year: "numeric" })}</div>
+          </div>
+          <button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="flex h-10 w-10 rotate-180 items-center justify-center rounded-xl bg-stone-100" aria-label={t("nextMonth")}>
+            <Icon name="back" />
+          </button>
+        </div>
+        <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-2xl bg-amber-50 px-2 py-2">
+            <div className="tabular text-lg font-extrabold text-amber-800">{rs(r.credit)}</div>
+            <div className="text-[11px] font-semibold text-amber-800/70">{t("credit")}</div>
+          </div>
+          <div className="rounded-2xl bg-stone-50 px-2 py-2">
+            <div className="tabular text-lg font-extrabold text-ink">{r.entries}</div>
+            <div className="text-[11px] font-semibold text-stone-500">{t("entriesN", { n: r.entries }).replace(/^[\d,]+\s*/, "")}</div>
+          </div>
+          <div className="rounded-2xl bg-emerald-50 px-2 py-2">
+            <div className="tabular text-lg font-extrabold text-emerald-800">{r.items.length}</div>
+            <div className="text-[11px] font-semibold text-emerald-800/70">{t("distinctN", { n: r.items.length }).replace(/^[\d,]+\s*/, "")}</div>
+          </div>
+        </div>
+      </section>
+
+      <h2 className="mt-5 mb-2 px-1 text-sm font-bold text-stone-500">{t("topItems")}</h2>
+      {r.items.length === 0 ? (
+        <p className="rounded-2xl bg-white px-4 py-6 text-center text-stone-500 shadow-sm">{t("noItemsMonth")}</p>
+      ) : (
+        <ul className="space-y-2">
+          {r.items.map((i, k) => (
+            <li key={i.key} className="rounded-2xl bg-white px-4 py-3 shadow-sm">
+              <div className="flex items-baseline gap-2">
+                <span className="w-5 text-sm font-bold text-stone-400">{k + 1}</span>
+                <span className="flex-1 truncate text-[17px] font-bold text-ink">{inScript(i.name)}</span>
+                <span className="tabular font-extrabold text-ink">{i.amount ? `${i.allPriced ? "" : "≥ "}${rs(i.amount)}` : "—"}</span>
+              </div>
+              <div className="mt-2 ml-7 h-2 overflow-hidden rounded-full bg-stone-100">
+                <div className="h-full rounded-full bg-saffron" style={{ width: `${(i.times / max) * 100}%` }} />
+              </div>
+              <div className="mt-1.5 ml-7 text-xs text-stone-500">
+                {t("timesN", { n: i.times })}
+                {i.qty.length > 0 && ` · ${i.qty.join(" + ")}`} · {t("customersN", { n: i.buyers })}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {r.topBuyers.length > 0 && (
+        <>
+          <h2 className="mt-5 mb-2 px-1 text-sm font-bold text-stone-500">{t("topBuyers")}</h2>
+          <ul className="space-y-2">
+            {r.topBuyers.slice(0, 5).map(({ customer, amount }) => (
+              <li key={customer.id} className="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm">
+                <Avatar c={customer} size="h-10 w-10 text-base" />
+                <span className="flex-1 truncate font-semibold text-ink">{nameOf(customer)}</span>
+                <span className="tabular font-bold text-amber-800">{rs(amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="mt-4 mb-6 px-1 text-xs text-stone-400">{t("reportNote")}</p>
     </main>
   );
 }

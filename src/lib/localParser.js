@@ -41,6 +41,7 @@ const UNIT_WORDS = /^(kilo|kg|किलो|gram|ग्राम|litre|liter|ल�
 // First match wins.
 const INTENTS = [
   ["import_old", /(purana khata|purani|पुराना खाता|पुराने खाते|पुरानी कॉपी|old khata|old ledger|old notebook|old balance|जुने खाते|जुनी वही|ಹಳೆಯ ಖಾತೆ|ಹಳೆ ಖಾತೆ)/i],
+  ["items_report", /(report|रिपोर्ट|अहवाल|ವರದಿ|((kya|क्या|काय|what|ಏನು)[\s-]*.*(bika|बिका|बिके|बिकी|sold|selling|विकले|विकलं|ಮಾರಾಟ))|(सबसे ज़्यादा|सबसे ज्यादा|sabse zyada|most|सर्वाधिक|ಹೆಚ್ಚು).*(सामान|saman|samaan|items?|माल|ಸಾಮಾನು))/i],
   ["show_calendar", /(calendar|कैलेंडर|कॅलेंडर|तारीख वार|date wise|ಕ್ಯಾಲೆಂಡರ್)/i],
   ["remind_all", /((^|\s)(sab|sabko|sabhi|सब|सबको|सभी|सगळ्यांना|सर्वांना|everyone|everybody|all|ಎಲ್ಲರಿಗೂ|ಎಲ್ಲರಿಗೆ)(\s|$).*(reminder|रिमाइंडर|alert|अलर्ट|message|मैसेज|whatsapp|व्हाट्सएप|व्हाट्सऐप|व्हॉट्सॲप|याद|आठवण|remind|ನೆನಪು|ವಾಟ್ಸಾಪ್))|((reminder|रिमाइंडर|alert|अलर्ट|reminders).*(sab|सब|everyone|all))/i],
   ["remind_one", /(reminder|रिमाइंडर|alert|अलर्ट|whatsapp|व्हाट्सएप|व्हाट्सऐप|व्हॉट्सॲप|message|मैसेज|याद दिला|yaad dila|आठवण|remind|ನೆನಪು|ವಾಟ್ಸಾಪ್)/i],
@@ -152,6 +153,7 @@ const EN_PATTERNS = [
   /^(?:please\s+)?(?:send|remind)\s+(?:a\s+)?(?:whatsapp\s+)?(?:reminder|alert|message)\s+to\s+(.+)$/i,
   /^(.+?)'s\s+(?:balance|due|account|khata)/i,
   /^(.+?)\s+(?:paid|gave|has paid|returned|deposited)\b/i,
+  /^(.+?)\s+(?:took|bought|has taken|picked up)\b(.*)$/i, // "Ramesh took 1 kg dal for 120" (items follow)
   /^(?:received|got)\s+.*?\bfrom\s+(.+)$/i,
   /\bbalance\s+(?:of|for)\s+(.+)$/i,
 ];
@@ -166,7 +168,7 @@ function englishName(text) {
   for (const re of EN_PATTERNS) {
     const m = text.match(re);
     const name = m && cleanName(tokenize(m[1]).filter((w) => !/^(the|a|an|mr|mrs)$/i.test(w)));
-    if (name) return { name, rest: "" };
+    if (name) return { name, rest: m[2] || "" };
   }
   return null;
 }
@@ -181,46 +183,59 @@ function extractName(text, intent) {
 }
 
 // "... ko do kilo cheeni, ek Parle-G, 95 rupaye udhaar" → ["do kilo cheeni", "ek Parle-G"]
-const FILLER = /^(udhaar|udhar|उधार|likh|likho|लिख|लिखो|de|दे|diya|दिया|hai|है|karo|करो|khate|खाते|mein|में|daal|डाल|लिहा|द्या|आहे|ಸಾಲ|ಬರೆ|ಬರೆಯಿರಿ|ಕೊಡಿ|credit|on|account|to)$/i;
-function extractItems(rest, amount) {
-  if (!rest) return [];
-  const tokens = tokenize(rest.replace(/,/g, " | ").replace(/\s(aur|और|or|and|आणि|ಮತ್ತು)\s/gi, " | "));
-  const out = [];
-  let cur = [];
-  for (let i = 0; i < tokens.length; i++) {
-    const n = numberAt(tokens, i);
-    const isAmount = n && (RUPEE.test(tokens[n.end] || "") || (n.value === amount && !UNIT_WORDS.test(tokens[n.end] || "")));
-    if (isAmount) {
-      i = n.end; // skip number + "rupaye"
-      if (cur.length) out.push(cur), (cur = []);
-      continue;
-    }
-    if (tokens[i] === "|" || RUPEE.test(tokens[i]) || FILLER.test(tokens[i])) {
-      if (cur.length) out.push(cur), (cur = []);
-      continue;
-    }
-    cur.push(tokens[i]);
-  }
-  if (cur.length) out.push(cur);
-  // split "do kilo cheeni ek Parle-G" at a number that starts a new item
-  const items = [];
-  for (const group of out) {
-    let item = [];
-    for (let i = 0; i < group.length; i++) {
-      const n = numberAt(group, i);
-      if (n && item.length && !UNIT_WORDS.test(group[i - 1] || "")) {
-        items.push(item);
-        item = [];
+const FILLER = /^(udhaar|udhar|उधार|likh|likho|लिख|लिखो|de|दे|diya|दिया|hai|है|karo|करो|khate|खाते|mein|में|डाल|डालो|liya|लिया|ले|गया|ko|को|ne|ने|ka|ki|ke|का|की|के|ला|ना|ಗೆ|लिहा|द्या|आहे|ಸಾಲ|ಬರೆ|ಬರೆಯಿರಿ|ಕೊಡಿ|credit|on|account|to|for|worth|of|the|a|an|took|bought)$/i;
+// Splits the item part of a sentence into items with quantity, unit and price, and works
+// out the total. "1 किलो दाल 120 रुपये, मैगी 15" → dal ₹120 + maggi ₹15, total 135.
+// "दो किलो चीनी, पंचानवे रुपये" → one item, total 95 (so the item costs 95).
+// "दाल और चावल 80 रुपये" → a price only at the very end is the total for everything.
+const SKIP_WORDS = /^(kuch nahi|कुछ नहीं|nothing|none|skip|chhodo|छोड़ो|छोड़िए|रहने दो|nahi|nahin|नहीं|नही|नाही|काही नाही|ಏನೂ ಇಲ್ಲ|ಬೇಡ|no)$/i;
+export const isSkip = (text) => SKIP_WORDS.test(String(text || "").trim().replace(/[.!?।]+$/, ""));
+
+export function parseItems(rest) {
+  if (!rest) return { items: [], total: null };
+  const segs = tokenize(rest.replace(/\s(aur|और|or|and|आणि|ಮತ್ತು|plus|तथा)\s/gi, " | ")).join(" ").split("|");
+  const parsed = [];
+  for (const seg of segs) {
+    const tokens = seg.split(/\s+/).filter(Boolean);
+    let qty = null, unit = null, price = null, rupee = false;
+    const words = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const n = numberAt(tokens, i);
+      if (n) {
+        const next = tokens[n.end] || "";
+        if (UNIT_WORDS.test(next)) { qty = n.value; unit = next; i = n.end; continue; } // "2 किलो"
+        if (RUPEE.test(next) || tokens[i - 1] === "₹") { price = n.value; rupee = true; i = n.end; continue; }
+        if (!words.length && qty == null) { qty = n.value; i = n.end - 1; continue; } // "2 मैगी"
+        price = n.value; i = n.end - 1; continue; // "मैगी 15"
       }
-      item.push(group[i]);
+      const w = tokens[i];
+      if (w === "₹" || RUPEE.test(w) || FILLER.test(w)) continue;
+      if (UNIT_WORDS.test(w) && !unit) { unit = w; continue; } // "1 मैगी पैकेट" → मैगी, packet
+      words.push(w);
     }
-    if (item.length) items.push(item);
+    const name = words.join(" ").trim();
+    if (!name && qty != null && price == null) { price = qty; qty = null; } // a bare number is money
+    parsed.push({ name, qty, unit, price, rupee });
   }
-  return items
-    .map((t) => t.join(" "))
-    .filter((s) => s && !/^\d+$/.test(s) && !(s.toLowerCase() in UNITS))
-    .slice(0, 6)
-    .map((name) => ({ name, qty: null, unit: null }));
+  const items = parsed.filter((x) => x.name && !(x.name.toLowerCase() in UNITS)).slice(0, 8);
+  const standalone = parsed.filter((x) => !x.name && x.price != null);
+  let total = standalone.length ? (standalone.find((x) => x.rupee) || standalone[standalone.length - 1]).price : null;
+  const priced = items.filter((x) => x.price != null);
+  if (total != null) {
+    if (items.length === 1 && !priced.length) items[0].price = total;
+  } else if (priced.length && priced.length === items.length) {
+    total = priced.reduce((a, x) => a + x.price, 0);
+    if (items.length > 1 && priced.length === 1) { total = priced[0].price; priced[0].price = null; }
+  } else if (priced.length === 1 && items[items.length - 1] === priced[0]) {
+    total = priced[0].price; // "दाल और चावल 80 रुपये": the price at the end covers both
+    priced[0].price = null;
+  } else if (priced.length) {
+    total = priced.reduce((a, x) => a + x.price, 0);
+  }
+  return {
+    items: items.map(({ name, qty, unit, price }) => ({ name, qty: qty == null ? null : String(qty), unit: unit || null, price: price ?? null })),
+    total,
+  };
 }
 
 const CORRECTION = /(nahi|nahin|नहीं|नही|नाही|ಅಲ್ಲ|not|no)[\s,|]+\S+/i;
@@ -241,12 +256,14 @@ export function localParse(transcript) {
   const needsName = ["credit", "payment", "balance_query", "remind_one", "unknown"].includes(intent);
   const { name, rest } = needsName ? extractName(text, intent) : { name: null, rest: "" };
   if (intent === "unknown" && amount && name) intent = "credit";
+  const credit = intent === "credit" ? parseItems(rest) : { items: [], total: null };
+  if (credit.total != null) amount = credit.total; // item prices decide the total
 
   return {
     intent,
     customer_name_spoken: ["credit", "payment", "balance_query", "remind_one"].includes(intent) ? name : null,
     matched_customer_id: null,
-    items: intent === "credit" ? extractItems(rest, amount) : [],
+    items: credit.items,
     amount,
     confidence: pick?.rupee ? 0.85 : amount ? 0.6 : 0.3,
   };

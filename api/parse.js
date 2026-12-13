@@ -20,11 +20,12 @@ const ParseSchema = z.object({
     "remind_one",
     "show_calendar",
     "import_old",
+    "items_report",
     "unknown",
   ]),
   customer_name_spoken: z.string().nullable(),
   matched_customer_id: z.string().nullable(),
-  items: z.array(z.object({ name: z.string(), qty: z.string().nullable(), unit: z.string().nullable() })),
+  items: z.array(z.object({ name: z.string(), qty: z.string().nullable(), unit: z.string().nullable(), price: z.number().nullable() })),
   amount: z.number().nullable(),
   confidence: z.number(),
 });
@@ -43,6 +44,7 @@ Intents:
 - remind_one: send a reminder / WhatsApp alert to one customer ("Ramesh ko alert bhejo", "Ramesh ko WhatsApp karo", "Ramesh ko yaad dilao"). Fill customer_name_spoken.
 - show_calendar: open the date-wise calendar ("calendar dikhao", "tarikh wise hisaab").
 - import_old: add balances from the old paper khata ("purana khata jodo", "जुने खाते जोडा", "ಹಳೆಯ ಖಾತೆ ಸೇರಿಸಿ", "add my old khata").
+- items_report: show what sold / which items went out on credit this month ("is mahine kya bika", "saaman ki report dikhao", "sabse zyada kya gaya", "या महिन्यात काय विकले", "ಈ ತಿಂಗಳ ಸಾಮಾನು ವರದಿ", "items report").
 - unknown: anything else.
 
 The same intents in other languages:
@@ -55,7 +57,8 @@ Amounts: return rupees as a number. Understand Hindi and English number words: "
 
 Customer: customer_name_spoken is the person as said, including nicknames and relations ("Sharma ji ke bete", "doodh wale bhaiya"), in the script it was said in, without case endings: "रमेशला"/"रमेशने"/"रमेशचे" → "रमेश", "ರಮೇಶನಿಗೆ"/"ರಮೇಶನ" → "ರಮೇಶ". Customer names in the list may be in another script ("ರಮೇಶ" is "रमेश" is "Ramesh"): match across scripts. Match it to the customer list using display names and aliases, allowing for script differences and misspellings; put the id in matched_customer_id only if one customer clearly matches, otherwise null. If two customers could match, return null. Names that differ in their first word are different people even if they rhyme or sound alike ("Chinky ki mummy" is NOT "Pinky ki mummy", "Mahesh" is NOT "Ramesh"): return null for those. Copy customer_name_spoken exactly as said; never replace it with a name from the list.
 
-Items: list each item with its quantity and unit if said. Item names can be in any language.
+Items: list each item separately. name is just the item ("dal", "मैगी", "तेल"), without the quantity or unit; qty is the number as a string ("1", "2", "250") and unit the unit word if said, written in the same script as the transcript ("किलो", "पैकेट", "लीटर" for Hindi; "kilo", "packet" for English/Hinglish; "ಕಿಲೋ" for Kannada). price is that item's rupee price if one is said right after it, otherwise null. "1 kilo dal 120, maggi 15" -> dal price 120, maggi price 15. Item names can be in any language.
+Amount with items: amount is the total rupees for the whole entry. If only item prices are said, amount is their sum ("dal 120, maggi 15" -> 135). If one total is said for several items ("dal aur chawal 80 rupaye"), amount is 80 and the item prices are null. If there is one item and one amount, that item's price equals the amount.
 
 confidence (0 to 1): how sure you are about the amount and customer. Lower it when the transcript is garbled, when the amount could be a similar-sounding number (pachaas/pachpan/pachaasi, chaalis/chhiyalis), or when the customer is unclear.`;
 
@@ -96,7 +99,7 @@ const JSON_SCHEMA = {
   additionalProperties: false,
   required: ["intent", "customer_name_spoken", "matched_customer_id", "items", "amount", "confidence"],
   properties: {
-    intent: { type: "string", enum: ["credit", "payment", "balance_query", "today_total", "undo", "edit_amount", "remind_all", "remind_one", "show_calendar", "import_old", "unknown"] },
+    intent: { type: "string", enum: ["credit", "payment", "balance_query", "today_total", "undo", "edit_amount", "remind_all", "remind_one", "show_calendar", "import_old", "items_report", "unknown"] },
     customer_name_spoken: { type: ["string", "null"] },
     matched_customer_id: { type: ["string", "null"] },
     items: {
@@ -104,8 +107,8 @@ const JSON_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["name", "qty", "unit"],
-        properties: { name: { type: "string" }, qty: { type: ["string", "null"] }, unit: { type: ["string", "null"] } },
+        required: ["name", "qty", "unit", "price"],
+        properties: { name: { type: "string" }, qty: { type: ["string", "null"] }, unit: { type: ["string", "null"] }, price: { type: ["number", "null"] } },
       },
     },
     amount: { type: ["number", "null"] },

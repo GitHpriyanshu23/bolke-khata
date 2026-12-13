@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { load, save, resetDemo, balanceOf, lastPaymentDays, usualAmount, todaysEntries, newId } from "./lib/store";
-import { parseAmounts, confusableAlternatives, isYes, isNo, isNew, nameCorrection, baseName } from "./lib/localParser";
+import { parseAmounts, confusableAlternatives, isYes, isNo, isNew, nameCorrection, baseName, parseItems, isSkip } from "./lib/localParser";
+import { monthItems } from "./lib/report.js";
 import { matchCustomer, isSureMatch } from "./lib/match";
 import { listen, stopListening, speak, stopSpeaking, ting, canHear, micErrorMessage, configReady, unlockAudio } from "./lib/voice";
 import { parse } from "./lib/api";
-import { Header, Home, CustomerView, Reminders, CalendarView, Settings, Icon, Avatar, rs, itemText, waLink } from "./screens";
+import { Header, Home, CustomerView, Reminders, CalendarView, ItemsReport, Settings, Icon, Avatar, rs, itemText, waLink } from "./screens";
 import { ImportView } from "./ImportView.jsx";
 import { t, setLang, nameOf, digitsSpoken } from "./lib/i18n.js";
 
@@ -252,6 +253,13 @@ export default function App() {
       case "import_old":
         setView({ name: "import" });
         return say(t("importSay"));
+      case "items_report": {
+        setView({ name: "items" });
+        const now = new Date();
+        const r = monthItems(dataRef.current, now.getFullYear(), now.getMonth());
+        if (!r.items.length) return say(t("noItemsMonth"));
+        return say(t("reportSay", { item: r.items[0].name, n: r.items[0].times, total: Math.round(r.credit) }));
+      }
       default: {
         await say(t("notUnderstood"));
         const v = await waitChoice(t("whatToDo"), [
@@ -365,6 +373,10 @@ export default function App() {
       }
     }
 
+    // Credit with no items said: ask what they took (a skip button, or "kuch nahi").
+    let items = p.items || [];
+    if (isCredit && !items.length) items = await askItems();
+
     // Confirm loop: the owner can fix the amount or the name, then it reads back again.
     let pending;
     for (let round = 0; round < 4; round++) {
@@ -378,7 +390,7 @@ export default function App() {
       const alternatives = confidence >= 1 ? [] : confusableAlternatives(amount);
       const risky = reasons.length > 0 || alternatives.length > 0;
 
-      pending = { type: isCredit ? "credit" : "payment", customer: c, items: p.items || [], amount, transcript, source: viaRef.current || p.source, reasons, alternatives, newBal: bal + (isCredit ? amount : -amount) };
+      pending = { type: isCredit ? "credit" : "payment", customer: c, items, amount, transcript, source: viaRef.current || p.source, reasons, alternatives, newBal: bal + (isCredit ? amount : -amount) };
       setCard(pending);
       setPhase("confirm");
 
@@ -437,6 +449,16 @@ export default function App() {
     setReply(t("savedReply", { name: nm(c), amt: rs(entry.amount), type }));
     showUndo(`${nm(c)} · ${rs(entry.amount)} ${type}`, entry.id);
     setTimeout(() => setCard((cur) => (cur?.saved ? null : cur)), 1800);
+  }
+
+  async function askItems() {
+    await say(t("itemsQ"));
+    if (viaRef.current === "wispr") setShowKeyboard(true); // answer by dictating into the box
+    const v = await waitChoice(t("itemsTitle"), [{ label: t("skipItems"), value: "skip", icon: "x" }], {
+      listenMs: 7000,
+      matchVoice: (x) => (isSkip(x) ? "skip" : { said: x }),
+    });
+    return v && typeof v === "object" && v.said ? parseItems(v.said).items : [];
   }
 
   function markSent(id) {
@@ -520,6 +542,7 @@ export default function App() {
       {view.name === "customer" && <CustomerView data={data} id={view.id} markSent={markSent} commit={commit} />}
       {view.name === "reminders" && <Reminders data={data} rows={rows} muted={muted} markSent={markSent} />}
       {view.name === "calendar" && <CalendarView data={data} setView={setView} />}
+      {view.name === "items" && <ItemsReport data={data} setView={setView} />}
       {view.name === "import" && <ImportView data={data} commit={commit} setView={setView} say={(x) => speak(x, { muted: mutedRef.current })} />}
 
       {waPrompt && (

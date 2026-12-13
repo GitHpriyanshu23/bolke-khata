@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { load, save, resetDemo, balanceOf, lastPaymentDays, usualAmount, todaysEntries, newId } from "./lib/store";
-import { parseAmounts, confusableAlternatives, isYes, isNo, isNew, nameCorrection, baseName, parseItems, isSkip, localParse } from "./lib/localParser";
+import { parseAmounts, confusableAlternatives, isYes, isNo, isNew, nameCorrection, baseName, parseItems, isSkip, localParse, cleanItems } from "./lib/localParser";
 import { monthItems } from "./lib/report.js";
 import { matchCustomer, isSureMatch } from "./lib/match";
 import { listen, stopListening, speak, stopSpeaking, ting, canHear, micErrorMessage, configReady, unlockAudio } from "./lib/voice";
@@ -207,6 +207,7 @@ export default function App() {
     const d = dataRef.current;
     const p = await parse(text, d.customers);
     p.customer_name_spoken = baseName(p.customer_name_spoken);
+    p.items = cleanItems(p.items);
     // The AI sometimes drops describing words ("बाजू वाले शुक्ला जी" → "शुक्ला जी"), which
     // tell two Shuklas apart. If the on-device reading has the same name with more words, use it.
     const local = baseName(localParse(text).customer_name_spoken);

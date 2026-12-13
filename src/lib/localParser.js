@@ -191,6 +191,17 @@ const FILLER = /^(udhaar|udhar|उधार|likh|likho|लिख|लिखो|de
 const SKIP_WORDS = /^(kuch nahi|कुछ नहीं|nothing|none|skip|chhodo|छोड़ो|छोड़िए|रहने दो|nahi|nahin|नहीं|नही|नाही|काही नाही|ಏನೂ ಇಲ್ಲ|ಬೇಡ|no)$/i;
 export const isSkip = (text) => SKIP_WORDS.test(String(text || "").trim().replace(/[.!?।]+$/, ""));
 
+// Drops empty or junk items the AI sometimes returns ({ name: "" }, "udhaar", "50 rupaye"),
+// so an amount-only entry still gets the "what did they take?" question.
+export function cleanItems(items) {
+  return (items || []).filter((i) => {
+    const name = String(i?.name || "").trim();
+    if (!name) return false;
+    const words = tokenize(name).filter((w) => !FILLER.test(w) && !RUPEE.test(w) && w !== "₹" && !numberAt([w], 0));
+    return words.length > 0;
+  });
+}
+
 export function parseItems(rest) {
   if (!rest) return { items: [], total: null };
   const segs = tokenize(rest.replace(/\s(aur|और|or|and|आणि|ಮತ್ತು|plus|तथा)\s/gi, " | ")).join(" ").split("|");

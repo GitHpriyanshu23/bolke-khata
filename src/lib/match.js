@@ -47,13 +47,13 @@ export function isSureMatch(c, spoken) {
   if (!s) return false;
   const vs = variants(c);
   if (vs.includes(s)) return true;
-  const fw = firstWord(s);
-  if (fw.length >= 2 && vs.some((v) => firstWord(v) === fw)) return true;
   // same sound in another script: "चिंकी की मम्मी" ↔ "Chinky ki mummy"
   const k = soundKey(spoken);
-  const kfw = k.split(" ")[0];
-  const keys = vs.map(soundKey);
-  return Boolean(k) && (keys.includes(k) || (kfw.length >= 2 && keys.some((v) => v.split(" ")[0] === kfw)));
+  if (k && vs.map(soundKey).includes(k)) return true;
+  // same first real name word: "रमेश भाई" → रमेश. "गोलू" is not "गली वाले शर्मा जी":
+  // गली is where he lives, not his name.
+  const a = idKeys(spoken)[0];
+  return Boolean(a && a.length >= 2 && vs.some((v) => idKeys(v)[0] === a));
 }
 
 // Words that describe a person but aren't their name: "बाजू वाले शुक्ला जी" and
@@ -70,6 +70,15 @@ const coreKeys = (str) =>
     .filter((w) => w && !FILLER.has(w) && !FILLER.has(toDevanagari(w)))
     .map(soundKey)
     .filter(Boolean);
+// The words that name the person, without places: "गली वाले शर्मा जी" → [शर्मा].
+const PLACE = new Set(["वाले", "वाला", "वाली", "wale", "wala", "wali", "vale", "vala", "vali", "वाल्या", "ವಾಲೆ"]);
+const idKeys = (str) => {
+  const ws = norm(str).split(" ");
+  return ws
+    .filter((w, n) => w && !FILLER.has(w) && !FILLER.has(toDevanagari(w)) && !PLACE.has(w) && !PLACE.has(ws[n + 1]))
+    .map(soundKey)
+    .filter(Boolean);
+};
 function lev(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -88,6 +97,9 @@ function namesAlike(spoken, c) {
   return variants(c).some((v) => {
     const ck = coreKeys(v);
     if (!sk.some((a) => ck.some((b) => close(a, b)))) return false;
+    const sid = idKeys(spoken);
+    const cid = idKeys(v);
+    if (sid.length && cid.length && !sid.some((a) => cid.some((b) => close(a, b)))) return false; // only the place matched
     const extraSpoken = sk.some((a) => !ck.some((b) => close(a, b)));
     const extraTheirs = ck.some((b) => !sk.some((a) => close(a, b)));
     return !(extraSpoken && extraTheirs);
@@ -117,7 +129,9 @@ export function matchCustomer(customers, spoken, llmId) {
   if (sk.length) {
     const named = customers.filter((c) => {
       const ck = variants(c).flatMap(coreKeys);
-      return sk.every((k) => ck.includes(k));
+      const cid = variants(c).flatMap(idKeys);
+      const sid = idKeys(spoken);
+      return sk.every((k) => ck.includes(k)) && (!cid.length || !sid.length || sid.some((k) => cid.includes(k)));
     });
     if (named.length === 1) return { match: named[0], candidates: named, sure: isSureMatch(named[0], spoken) || sk.length === coreKeys(named[0].display_name).length };
     if (named.length > 1) return { match: null, candidates: named.slice(0, 3), sure: false };

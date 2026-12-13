@@ -221,7 +221,7 @@ export function ImportView({ data, commit, setView, say }) {
           </div>
           <ul className="khata-lines-light overflow-hidden rounded-3xl bg-white shadow-sm">
             {checked.map((r) => (
-              <li key={r.id} className="flex items-center gap-2 border-b border-sky-100 py-2.5 pr-3 pl-9 last:border-0">
+              <li key={r.id} className="flex items-center gap-2 border-b border-sky-100 py-2.5 pr-3 pl-[60px] last:border-0">
                 <div className="min-w-0 flex-1">
                   <input
                     value={r.name}

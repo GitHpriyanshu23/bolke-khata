@@ -29,3 +29,7 @@ dist-ssr
 .env*
 !.env.example
 .claude/settings.local.json
+
+# Pitch decks (kept locally, not in the repo)
+*Pitch Deck*.pdf
+*Pitch-Deck*.pdf

@@ -288,7 +288,8 @@ export function reminderSpoken(data, c, bal) {
 }
 
 export function waLink(data, c, bal) {
-  return `https://wa.me/91${c.phone}?text=${encodeURIComponent(reminderText(data, c, bal))}`;
+  // No emoji in the message: WhatsApp links turn 4-byte characters (🙏) into "�".
+  return `https://api.whatsapp.com/send?phone=91${c.phone}&text=${encodeURIComponent(reminderText(data, c, bal))}`;
 }
 
 export function sentToday(data, id) {

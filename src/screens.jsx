@@ -280,7 +280,12 @@ export function reminderText(data, c, bal) {
     credit: t("credit"),
   };
   const { lines } = reminderLines(data.entries, c.id, fmt);
-  const upi = `upi://pay?pa=${encodeURIComponent(upi_id)}&pn=${encodeURIComponent(shop_name)}&am=${bal}&cu=INR`;
+  // tn = the note the shop sees next to the money in its UPI app: "Bolke Khata - Ramesh".
+  // English letters where we have them, since some UPI apps garble Hindi in notes.
+  const latin = [c.display_name, ...(c.aliases || [])].find((x) => /^[\x20-\x7e]+$/.test(x || ""));
+  const who = (latin || c.name_hi || c.display_name || "").replace(/\b\w/g, (ch) => ch.toUpperCase());
+  const note = `Bolke Khata - ${who}`.slice(0, 50);
+  const upi = `upi://pay?pa=${encodeURIComponent(upi_id)}&pn=${encodeURIComponent(shop_name)}&am=${bal}&cu=INR&tn=${encodeURIComponent(note)}`;
   return t("reminderText", { name: nameOf(c), shop: inScript(shop_name), amt: rs(bal), lines, upi: upi_id, link: upi });
 }
 
